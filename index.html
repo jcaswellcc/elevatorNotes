@@ -166,7 +166,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '004';
+const BUILD = '005';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -324,6 +324,8 @@ const ICON = {
 const shown = (k, step) => S.more[k] || step;
 const moreBtn = (k, total, step) => { const n = shown(k, step); return total > n ? `<button class="btn block" data-act="more" data-k="${k}" data-s="${step}">Show ${Math.min(step, total - n)} more (${total - n} not shown)</button>` : ''; };
 const more = (k, items, fn, step = 25) => items.slice(0, shown(k, step)).map(fn).join('') + moreBtn(k, items.length, step);
+// Document types listed so Android opens its file browser, not the camera options.
+const DOC_ACCEPT = 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,application/vnd.ms-excel,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,application/vnd.ms-powerpoint,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx,text/plain,.txt,text/csv,.csv,application/rtf,.rtf,application/zip,.zip';
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const chev = '<span class="chev" aria-hidden="true">›</span>';
 const empty = (msg, btns='') => `<div class="empty"><div>${msg}</div>${btns}</div>`;
@@ -380,7 +382,7 @@ function entryForm(par){
     <div class="btnrow">
       <label class="btn">Take photo<input id="e-cam" type="file" accept="image/*" capture="environment" hidden></label>
       <label class="btn">Gallery<input id="e-gal" type="file" accept="image/*" multiple hidden></label>
-      <label class="btn">Document<input id="e-doc" type="file" multiple hidden></label>
+      <label class="btn">Document<input id="e-doc" type="file" accept="${DOC_ACCEPT}" multiple hidden></label>
     </div>
     <details class="when"><summary>Time: now. Tap to log an earlier time</summary><input id="e-at" type="datetime-local" aria-label="When it happened"></details>
     <button class="btn primary block" data-act="save-entry" data-par="${par}">Save entry</button>
@@ -818,7 +820,7 @@ function attSection(r, hint){
       <div class="btnrow">
         <label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-att="${r.id}" hidden></label>
         <label class="btn">Add photos<input type="file" accept="image/*" multiple data-att="${r.id}" hidden></label>
-        <label class="btn">Add document<input type="file" multiple data-att="${r.id}" hidden></label>
+        <label class="btn">Add document<input type="file" accept="${DOC_ACCEPT}" multiple data-att="${r.id}" hidden></label>
       </div>
     </div>`;
 }
@@ -880,7 +882,7 @@ function eeFilesHtml(e){
     <div class="btnrow">
       <label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-eadd="${e.id}" hidden></label>
       <label class="btn">Gallery<input type="file" accept="image/*" multiple data-eadd="${e.id}" hidden></label>
-      <label class="btn">Document<input type="file" multiple data-eadd="${e.id}" data-doc="1" hidden></label>
+      <label class="btn">Document<input type="file" accept="${DOC_ACCEPT}" multiple data-eadd="${e.id}" data-doc="1" hidden></label>
     </div>`;
 }
 async function addToEntry(eid, files, docMode){

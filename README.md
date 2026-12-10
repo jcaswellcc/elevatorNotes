@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 004.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 005.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -58,6 +58,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 005 | Add document buttons ask Android for documents (PDF, Word, Excel, PowerPoint, text, CSV, zip), so they open the file browser instead of only camera options |
 | 004 | **Speed:** about 0.7 s to open with three years of notes (was about 10 s); long lists show in pages; stored photo previews. **Entries:** photos and documents can be added after saving. **New:** fault code lookup; import buildings and cars from .xlsx or .csv |
 | 003 | Photos and documents on buildings, cars, controllers and procedures |
 | 002 | **Backup and restore:** zip backup; safer restore. **Cars:** TSSA device number and inspection due dates; recent cars on Capture. **Editing:** earlier entry times; undo; tap to call. **App:** update notice |
