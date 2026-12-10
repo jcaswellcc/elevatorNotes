@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11161b">
+<meta name="application-name" content="Field Notes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>html{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<!-- Field Notes build 004 -->
+<title>Field Notes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one-column phone app. Sticky header, content, five-tab bottom bar.
+   Palette: stainless-steel neutrals, floor-indicator amber as the single accent.
+   Type: system stack for text, monospace for unit chips and codes (works fully offline). */
+:root{
+  --bg:#e9edf0; --surface:#ffffff; --surface2:#dde3e8; --fg:#182027; --muted:#566370; --line:#c4cdd5;
+  --accent:#f2a516; --accent-ink:#1f1500; --accent-soft:#fbe8bd;
+  --ok:#2b7a4b; --bad:#b3261e;
+  --k-note:#3d5a73; --k-fault:#b3261e; --k-call:#9a5b00; --k-part:#41682f;
+  --disp-bg:#0c0f12; --disp-fg:#ffb53d; --focus:#1a5fb4;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11161b; --surface:#1a2127; --surface2:#242d35; --fg:#e7ecef; --muted:#92a0ab; --line:#2e3943;
+    --accent-soft:#3a2d0f; --ok:#5cc08a; --bad:#ff8a80;
+    --k-note:#8db3d6; --k-fault:#ff8a80; --k-call:#f2b94a; --k-part:#9fcf86; --focus:#7db4ff;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11161b; --surface:#1a2127; --surface2:#242d35; --fg:#e7ecef; --muted:#92a0ab; --line:#2e3943;
+  --accent-soft:#3a2d0f; --ok:#5cc08a; --bad:#ff8a80;
+  --k-note:#8db3d6; --k-fault:#ff8a80; --k-call:#f2b94a; --k-part:#9fcf86; --focus:#7db4ff;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 var(--sans);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.app{max-width:720px;margin:0 auto;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 0}
+.top h1{margin:0;font:700 22px/1.15 var(--sans);flex:1;min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+.top .bld{font:500 11px var(--mono);color:var(--muted);letter-spacing:.06em;white-space:nowrap}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);text-decoration:none;flex:none}
+.iconbtn svg{width:22px;height:22px}
+main{display:grid;gap:12px}
+h2.sec{margin:14px 0 0;font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card.form{display:grid;gap:10px}
+.list{display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none}
+.row .main{flex:1;min-width:0}
+.row .t{font-weight:600;overflow-wrap:anywhere}
+.row .s{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.row .chev{color:var(--muted);flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 16px var(--sans);cursor:pointer;text-decoration:none}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.block{width:100%}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow>*{flex:1 1 140px}
+label.lbl,.form label{font:600 13px var(--sans);color:var(--muted);display:block;margin-bottom:4px}
+label.btn{display:inline-flex;margin:0;color:var(--fg);font:600 16px var(--sans)}
+input[type=text],input[type=search],input[type=date],input[type=datetime-local],textarea,select{width:100%;min-height:48px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:16px var(--sans)}
+textarea{resize:vertical;min-height:96px}
+.disp{display:inline-block;font:600 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--disp-bg);color:var(--disp-fg);padding:4px 8px;border-radius:3px;box-shadow:inset 0 0 0 1px #2a2f35;text-shadow:0 0 6px rgba(255,181,61,.35);white-space:nowrap}
+.tag{display:inline-block;font:700 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;padding:2px 7px;border-radius:4px;border:1px solid currentColor;white-space:nowrap}
+.k-note{color:var(--k-note)}.k-fault{color:var(--k-fault)}.k-call{color:var(--k-call)}.k-part{color:var(--k-part)}
+.tag.open{color:var(--k-call)}
+.tag.ok{color:var(--ok)}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:48px;border:0;border-right:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 14px var(--sans);cursor:pointer;padding:0 4px}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.seg.two{grid-template-columns:repeat(2,1fr)}
+.kv{display:grid;gap:12px;margin:0}
+.kv dt{font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:2px}
+.kv dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mono{font-family:var(--mono);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.entry{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px}
+.ehead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ehead time{margin-left:auto;font-size:13px;color:var(--muted)}
+.etext{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.where{font-size:14px;color:var(--muted)}
+.eact{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.eact a{font-size:14px;color:var(--muted);padding:12px 6px}
+.chk{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);font:600 14px var(--sans);cursor:pointer}
+.chk.on{background:transparent;color:var(--ok);border-color:var(--ok)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.thumbs img,.thumbs .ph{width:88px;height:88px;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:var(--surface2);cursor:zoom-in;display:block}
+.thumbs .pend{position:relative}
+.thumbs .pend button{position:absolute;top:2px;right:2px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(0,0,0,.7);color:#fff;font:700 16px var(--sans);cursor:pointer}
+.banner{border:1px solid var(--accent);background:var(--accent-soft);border-radius:10px;padding:12px 14px;font-size:15px}
+.banner.bad{border-color:var(--bad)}
+.empty{text-align:center;color:var(--muted);padding:22px 8px;display:grid;gap:12px;justify-items:center}
+details.card>summary{font-weight:700;cursor:pointer;min-height:32px;display:flex;align-items:center}
+details.card[open]>summary{margin-bottom:12px}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.steps li:last-child{border-bottom:0}
+.steps label{display:flex;gap:12px;align-items:flex-start;margin:0;font:16px var(--sans);color:var(--fg);flex:1;min-height:40px}
+.steps label::before{content:counter(s);font:700 13px var(--mono);color:var(--muted);min-width:22px;padding-top:4px}
+.steps input{width:28px;height:28px;flex:none;margin:0;accent-color:var(--accent)}
+.steps li.done span{text-decoration:line-through;color:var(--muted)}
+.fl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fl li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;overflow-wrap:anywhere}
+.checks{display:grid;gap:6px}
+.checks label{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;font:16px var(--sans);color:var(--fg)}
+.checks input{width:24px;height:24px;accent-color:var(--accent);flex:none}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);
+  padding:4px max(8px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(8px,env(safe-area-inset-left,0px))}
+.nav-in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.nav a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;text-decoration:none;color:var(--muted);font:600 12px var(--sans)}
+.nav a svg{width:24px;height:24px}
+.nav a[aria-current=page]{color:var(--fg)}
+.nav a[aria-current=page]::before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--accent)}
+.nav .badge{position:absolute;top:6px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:700 12px/20px var(--sans);text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--disp-bg);color:#f3f5f7;padding:8px 10px 8px 18px;border-radius:10px;font-weight:600;width:max-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:12px;min-height:48px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.toast .undo{background:none;border:0;color:var(--disp-fg);font:700 15px var(--sans);min-height:40px;padding:0 10px;cursor:pointer;letter-spacing:.04em;text-transform:uppercase}
+.lb{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:12px}
+.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.confirm{border:1px solid var(--bad);border-radius:10px;padding:12px;display:grid;gap:10px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.sum div{background:var(--surface2);border-radius:8px;padding:10px 12px}
+.sum b{display:block;font:700 22px var(--mono)}
+.sum span{font-size:13px;color:var(--muted)}
+.tag.bad{color:var(--bad)}
+.tags{display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;max-width:100%;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 14px var(--sans);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+details.when>summary{min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:14px;cursor:pointer}
+.thumbs a{display:block}
+.full{display:block;width:100%;min-height:120px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);cursor:zoom-in}
+.docbig{display:flex;gap:14px;align-items:center}
+.docbig .disp{font-size:18px;padding:10px 12px}
+.docbig .t{font-weight:700;overflow-wrap:anywhere}
+.row.doc .disp{min-width:52px;text-align:center}
+.pdoc{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;border:1px solid var(--line);border-radius:8px;max-width:100%;background:var(--surface)}
+.pdoc .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px;font-size:14px}
+.pdoc button{width:32px;height:32px;border-radius:50%;border:0;background:var(--surface2);color:var(--fg);font:700 16px var(--sans);cursor:pointer;flex:none}
+.mapgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.mapgrid .ex{font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.fhint{padding:8px 12px}
+.muted{color:var(--muted);font-size:14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="app" id="app"></div>
+<nav class="nav" aria-label="Main"><div class="nav-in" id="nav"></div></nav>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="lb" class="lb" hidden data-act="lb-close"><img alt="Photo" id="lb-img"></div>
+
+<script>
+(() => {
+'use strict';
+const BUILD = '004';
+const KINDS = {
+  note:{l:'Note',   ph:'Anything worth remembering'},
+  fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
+  call:{l:'Callback', ph:'What needs a return visit or follow-up'},
+  part:{l:'Part',   ph:'Part number and quantity to order'}
+};
+const STATUS = ['In service','Out of service','Modernizing','Standby'];
+const CATS = ['Testing','Adjustment','Troubleshooting','Safety','Other'];
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = n => String(n).padStart(2, '0');
+const ymd = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+const hm  = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const fmt = t => new Date(t).toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+const nat = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), undefined, {numeric:true, sensitivity:'base'});
+
+const S = { more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
+const MEMPH = new Map();
+const PURL = new Map();
+
+/* ---------- storage (IndexedDB) ---------- */
+const IDB = {
+  db:null,
+  open(){ return new Promise((res, rej) => {
+    if (!window.indexedDB) return rej(new Error('IndexedDB unavailable'));
+    const r = indexedDB.open('field-notes', 1);
+    r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('rec',{keyPath:'id'}); d.createObjectStore('photo',{keyPath:'id'}); d.createObjectStore('meta',{keyPath:'k'}); };
+    r.onsuccess = () => { this.db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('blocked'));
+  }); },
+  run(store, mode, fn){ return new Promise((res, rej) => {
+    const t = this.db.transaction(store, mode); const rq = fn(t.objectStore(store));
+    t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  }); },
+  all(s){ return this.run(s,'readonly',o => o.getAll()); },
+  get(s,id){ return this.run(s,'readonly',o => o.get(id)); },
+  put(s,v){ return this.run(s,'readwrite',o => o.put(v)); },
+  del(s,id){ return this.run(s,'readwrite',o => o.delete(id)); },
+  clear(s){ return this.run(s,'readwrite',o => o.clear()); }
+};
+async function dbPut(s, v){
+  if (S.mem){ if (s === 'photo') MEMPH.set(v.id, v); return; }
+  try { await IDB.put(s, v); } catch(e){ S.err = 'Could not save to this phone: ' + (e && e.message || e); toast(S.err); }
+}
+async function dbDel(s, id){ if (S.mem){ if (s === 'photo') MEMPH.delete(id); return; } try { await IDB.del(s, id); } catch(e){} }
+async function photoRec(id){ if (S.mem) return MEMPH.get(id) || null; try { return await IDB.get('photo', id); } catch(e){ return null; } }
+async function allPhotos(){ if (S.mem) return [...MEMPH.values()]; try { return await IDB.all('photo'); } catch(e){ return []; } }
+async function photoURL(id){
+  if (PURL.has(id)) return PURL.get(id);
+  const p = await photoRec(id); if (!p) return '';
+  const u = URL.createObjectURL(p.blob); PURL.set(id, u); return u;
+}
+const TURL = new Map();
+function thumbURL(id){
+  if (!TURL.has(id)) TURL.set(id, (async () => {
+    const p = await photoRec(id); if (!p) return '';
+    let th = p.thumb;
+    if (!th){ th = await resize(p.blob, 320, 0.7); if (th){ p.thumb = th; await dbPut('photo', p); } }
+    return URL.createObjectURL(th || p.blob);
+  })());
+  return TURL.get(id);
+}
+function hydrate(root){
+  root.querySelectorAll('img[data-th]').forEach(async im => { const u = await thumbURL(im.dataset.th); if (u) im.src = u; }); root.querySelectorAll('img[data-ph]').forEach(async im => { const u = await photoURL(im.dataset.ph); if (u) im.src = u; }); }
+
+/* ---------- data helpers ---------- */
+const T = t => S.rec.filter(r => r.t === t);
+let IDX = null;
+const reindex = () => { IDX = null; };
+const G = id => { if (!IDX) IDX = new Map(S.rec.map(r => [r.id, r])); return IDX.get(id); };
+const entriesOf = id => S.rec.filter(r => r.t === 'e' && r.par === id).sort((a,b) => b.at - a.at);
+function label(r){
+  if (!r) return '';
+  if (r.t === 'b') return r.name;
+  if (r.t === 'u'){ const b = G(r.bid); return (b ? b.name + ' › ' : '') + r.name; }
+  if (r.t === 'c') return r.name;
+  if (r.t === 'p') return r.title;
+  return '';
+}
+function hrefOf(r){ return r ? '#' + r.t + '-' + r.id : '#cap'; }
+function buildingOf(par){ const r = G(par); if (!r) return null; if (r.t === 'b') return r; if (r.t === 'u') return G(r.bid); return null; }
+async function saveRec(r){
+  r.upd = Date.now();
+  const i = S.rec.findIndex(x => x.id === r.id);
+  if (i >= 0) S.rec[i] = r; else S.rec.push(r);
+  if (IDX) IDX.set(r.id, r);
+  await dbPut('rec', r);
+}
+async function removeIds(ids){
+  const set = new Set(ids);
+  for (const id of ids){ await dbDel('rec', id); }
+  for (const r of S.rec.filter(x => set.has(x.id))) for (const p of [...(r.ph || []), ...(r.att || []).map(a => a.id)]){ await dbDel('photo', p); PURL.delete(p); TURL.delete(p); }
+  S.rec = S.rec.filter(r => !set.has(r.id)); reindex();
+}
+async function delRec(id){
+  const r = G(id); if (!r) return null;
+  const ids = [id]; let touched = [];
+  if (r.t === 'b'){ for (const u of T('u').filter(u => u.bid === id)){ ids.push(u.id); entriesOf(u.id).forEach(e => ids.push(e.id)); } entriesOf(id).forEach(e => ids.push(e.id)); }
+  else if (r.t === 'u'){ entriesOf(id).forEach(e => ids.push(e.id)); }
+  else if (r.t === 'c'){ entriesOf(id).forEach(e => ids.push(e.id)); touched = T('u').filter(u => u.cid === id).map(u => u.id); }
+  else if (r.t === 'p'){ entriesOf(id).forEach(e => ids.push(e.id)); }
+  const snap = await snapshot([...ids, ...touched]);
+  for (const tid of touched){ const u = G(tid); u.cid = ''; await saveRec(u); }
+  await removeIds(ids);
+  return snap;
+}
+const openItems = () => S.rec.filter(e => e.t === 'e' && (e.k === 'call' || e.k === 'part') && !e.done);
+const realCount = () => S.rec.filter(r => !r.ex).length;
+function needBackup(){ return realCount() > 0 && (Date.now() - S.lastBackup > 7 * 864e5); }
+const DAY = 864e5;
+function inspState(u){
+  if (!u.nextInsp) return null;
+  const t = new Date(u.nextInsp + 'T00:00').getTime(); if (isNaN(t)) return null;
+  return Math.round((t - new Date(ymd(Date.now()) + 'T00:00').getTime()) / DAY);
+}
+const inspDue = () => T('u').filter(u => { const d = inspState(u); return d !== null && d <= 30; }).sort((a, b) => inspState(a) - inspState(b));
+function inspTag(u){
+  const d = inspState(u); if (d === null || d > 30) return '';
+  return d < 0 ? `<span class="tag bad">Insp. ${-d} d overdue</span>` : `<span class="tag open">Insp. ${d === 0 ? 'today' : 'in ' + d + ' d'}</span>`;
+}
+const fmtDate = s => { const t = new Date(s + 'T00:00'); return isNaN(t) ? s : t.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'}); };
+function telify(s){ return esc(s).replace(/(\+?\d[\d\s().-]{6,}\d)/g, m => `<a href="tel:${m.replace(/[^\d+]/g, '')}">${m}</a>`); }
+async function pushRecent(id){ S.recent = [id, ...S.recent.filter(x => x !== id)].slice(0, 8); await dbPut('meta', {k:'recent', v:S.recent}); }
+async function snapshot(ids){
+  const recs = ids.map(G).filter(Boolean).map(r => JSON.parse(JSON.stringify(r)));
+  const photos = [];
+  for (const r of recs) for (const p of [...(r.ph || []), ...(r.att || []).map(a => a.id)]){ const pr = await photoRec(p); if (pr) photos.push(pr); }
+  return {recs, photos};
+}
+async function restore(snap){
+  reindex();
+  for (const p of snap.photos) await dbPut('photo', p);
+  for (const r of snap.recs){ const i = S.rec.findIndex(x => x.id === r.id); if (i >= 0) S.rec[i] = r; else S.rec.push(r); await dbPut('rec', r); }
+}
+
+/* ---------- small UI helpers ---------- */
+let toastT;
+function toast(m, undo){
+  const t = $('#toast');
+  t.innerHTML = '<span>' + esc(m) + '</span>' + (undo ? '<button class="undo" data-act="undo">Undo</button>' : '');
+  S.undo = undo || null; t.hidden = false; clearTimeout(toastT);
+  toastT = setTimeout(() => { t.hidden = true; S.undo = null; }, undo ? 7000 : 2800);
+}
+const ICON = {
+  cap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
+  sites:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-4h4v4"/></svg>',
+  lib:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6a2 2 0 012 2v14a2 2 0 00-2-2H4zM20 4h-6a2 2 0 00-2 2v14a2 2 0 012-2h6z"/></svg>',
+  open:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg>',
+  data:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'
+};
+const shown = (k, step) => S.more[k] || step;
+const moreBtn = (k, total, step) => { const n = shown(k, step); return total > n ? `<button class="btn block" data-act="more" data-k="${k}" data-s="${step}">Show ${Math.min(step, total - n)} more (${total - n} not shown)</button>` : ''; };
+const more = (k, items, fn, step = 25) => items.slice(0, shown(k, step)).map(fn).join('') + moreBtn(k, items.length, step);
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const chev = '<span class="chev" aria-hidden="true">›</span>';
+const empty = (msg, btns='') => `<div class="empty"><div>${msg}</div>${btns}</div>`;
+
+function kv(rows){
+  const items = rows.filter(r => r[1] && String(r[1]).trim());
+  if (!items.length) return '<p class="muted">Nothing filled in yet. Tap Edit to add details.</p>';
+  return '<dl class="kv">' + items.map(r => `<div><dt>${esc(r[0])}</dt><dd>${r[2] ? r[1] : esc(r[1])}</dd></div>`).join('') + '</dl>';
+}
+function entryCard(e, showPar){
+  const par = G(e.par);
+  const trackable = e.k === 'call' || e.k === 'part';
+  const doneTxt = e.k === 'part' ? (e.done ? 'Received' : 'Mark received') : (e.done ? 'Done' : 'Mark done');
+  return `<article class="entry">
+    <div class="ehead"><span class="tag k-${e.k}">${KINDS[e.k].l}</span>${e.code ? `<span class="disp">${esc(e.code)}</span>` : ''}<time>${esc(fmt(e.at))}</time></div>
+    ${e.text ? `<p class="etext">${esc(e.text)}</p>` : ''}
+    ${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<img src="${BLANK}" data-th="${p}" data-act="lb" alt="Photo" width="88" height="88">`).join('')}</div>` : ''}
+    ${(e.att && e.att.length) ? `<div class="list">${e.att.map(a => docRow(a)).join('')}</div>` : ''}
+    ${faultLine(e)}
+    ${showPar && par ? `<div class="where"><a href="${hrefOf(par)}">${esc(label(par))}</a></div>` : ''}
+    ${showPar && !par ? `<div class="where">Inbox, not filed yet</div>` : ''}
+    <div class="eact">${trackable ? `<button class="chk ${e.done ? 'on' : ''}" data-act="toggle" data-id="${e.id}">${doneTxt}</button>` : ''}<a href="#ee-${e.id}">${par ? 'Edit' : 'File or edit'}</a></div>
+  </article>`;
+}
+function attachOptions(sel){
+  let h = `<option value="">Inbox (sort it out later)</option>`;
+  for (const b of T('b').sort(nat('name'))){
+    h += `<optgroup label="${esc(b.name)}"><option value="${b.id}" ${sel === b.id ? 'selected' : ''}>${esc(b.name)} (whole building)</option>`;
+    for (const u of T('u').filter(u => u.bid === b.id).sort(nat('name'))) h += `<option value="${u.id}" ${sel === u.id ? 'selected' : ''}>${esc(u.name)}</option>`;
+    h += '</optgroup>';
+  }
+  const cs = T('c').sort(nat('name'));
+  if (cs.length) h += `<optgroup label="Controllers">${cs.map(c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`;
+  const ps = T('p').sort(nat('title'));
+  if (ps.length) h += `<optgroup label="Procedures">${ps.map(p => `<option value="${p.id}" ${sel === p.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</optgroup>`;
+  return h;
+}
+function pendHtml(){
+  return S.pend.map((x, i) => x.kind === 'doc'
+    ? `<div class="pdoc"><span class="disp">${esc(extLabel(x))}</span><span class="n">${esc(x.name)}</span><button data-act="pend-rm" data-i="${i}" aria-label="Remove document">×</button></div>`
+    : `<div class="pend"><img src="${x.url}" alt="Pending photo" width="88" height="88" style="width:88px;height:88px;object-fit:cover;border-radius:6px;border:1px solid var(--line)"><button data-act="pend-rm" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('');
+}
+function entryForm(par){
+  const fixed = par !== '';
+  if (S.formKey !== par){ S.pend.forEach(x => x.url && URL.revokeObjectURL(x.url)); S.pend = []; S.draft = ''; S.formKey = par; }
+  const recent = fixed ? [] : S.recent.map(G).filter(Boolean).slice(0, 5);
+  return `<div class="card form" id="ef">
+    <div class="seg" role="group" aria-label="Entry type">${Object.keys(KINDS).map(k => `<button type="button" data-act="kind" data-k="${k}" aria-pressed="${S.kind === k}">${KINDS[k].l}</button>`).join('')}</div>
+    <div><label for="e-text">Details</label><textarea id="e-text" rows="4" placeholder="${esc(KINDS[S.kind].ph)}">${esc(S.draft)}</textarea></div>
+    <div id="e-code-wrap" ${S.kind === 'fault' ? '' : 'hidden'}><label for="e-code">Fault code (optional)</label><input id="e-code" type="text" autocomplete="off" placeholder="e.g. F12"><div id="e-fhint" style="margin-top:8px"></div></div>
+    ${recent.length ? `<div><label>Recent</label><div class="chips" id="e-recent">${recent.map(r => `<button type="button" class="chip" data-act="pick" data-id="${r.id}" aria-pressed="${S.attach === r.id}">${esc(label(r))}</button>`).join('')}</div></div>` : ''}
+    ${fixed ? '' : `<div><label for="e-att">File under</label><select id="e-att">${attachOptions(S.attach)}</select></div>`}
+    <div class="thumbs" id="e-pend">${pendHtml()}</div>
+    <div class="btnrow">
+      <label class="btn">Take photo<input id="e-cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="btn">Gallery<input id="e-gal" type="file" accept="image/*" multiple hidden></label>
+      <label class="btn">Document<input id="e-doc" type="file" multiple hidden></label>
+    </div>
+    <details class="when"><summary>Time: now. Tap to log an earlier time</summary><input id="e-at" type="datetime-local" aria-label="When it happened"></details>
+    <button class="btn primary block" data-act="save-entry" data-par="${par}">Save entry</button>
+  </div>`;
+}
+const addEntry = par => `<details class="card" id="addwrap"><summary>Add a note, fault, callback or part</summary>${entryForm(par)}</details>`;
+const backupBanner = () => needBackup() ? `<div class="banner">${S.lastBackup ? 'Last backup was ' + Math.floor((Date.now() - S.lastBackup) / 864e5) + ' days ago.' : 'You have not backed up yet.'} Your notes live only on this phone. <a href="#data"><b>Back up now</b></a></div>` : '';
+const memBanner = () => S.mem ? `<div class="banner bad"><b>This browser is not saving data.</b> Anything you enter is lost when you close the page. Export a backup before leaving.</div>` : '';
+
+/* ---------- views ---------- */
+function page(title, body, o = {}){
+  return { title, body, back:o.back || '', tab:o.tab || '', search:o.search !== false };
+}
+function vCap(){
+  const inbox = S.rec.filter(e => e.t === 'e' && !G(e.par)).sort((a,b) => b.at - a.at);
+  const recent = S.rec.filter(e => e.t === 'e' && G(e.par)).sort((a,b) => b.at - a.at).slice(0, 5);
+  return page('Capture', `${memBanner()}${backupBanner()}${entryForm('')}
+    <h2 class="sec">Inbox · ${inbox.length}</h2>
+    ${inbox.length ? more('inbox', inbox, e => entryCard(e, true)) : '<p class="muted">Nothing waiting to be filed.</p>'}
+    ${recent.length ? `<h2 class="sec">Recently filed</h2>${recent.map(e => entryCard(e, true)).join('')}` : ''}`, {tab:'cap'});
+}
+function vSites(){
+  const bs = T('b').sort(nat('name')), opens = openItems();
+  const body = `${memBanner()}${backupBanner()}
+    <a class="btn primary block" href="#new-b">Add building</a>
+    ${bs.length ? `<div class="list">${bs.map(b => {
+      const us = T('u').filter(u => u.bid === b.id);
+      const ids = new Set([b.id, ...us.map(u => u.id)]);
+      const op = opens.filter(e => ids.has(e.par)).length;
+      const ds = us.map(inspState).filter(d => d !== null);
+      const it = ds.some(d => d < 0) ? '<span class="tag bad">Insp. overdue</span>' : ds.some(d => d <= 30) ? '<span class="tag open">Insp. due</span>' : '';
+      return `<a class="row" href="#b-${b.id}"><div class="main"><div class="t">${esc(b.name)}</div><div class="s">${esc(b.addr || 'No address yet')} · ${us.length} unit${us.length === 1 ? '' : 's'}</div></div>${it || op ? `<div class="tags">${it}${op ? `<span class="tag open">${op} open</span>` : ''}</div>` : ''}${chev}</a>`;
+    }).join('')}</div>` : empty('No buildings yet. Add one, import your list from a spreadsheet, or load example data to see how it fits together.', '<div class="btnrow"><a class="btn" href="#data">Import a spreadsheet</a><button class="btn" data-act="sample">Load example data</button></div>')}`;
+  return page('Sites', body, {tab:'sites'});
+}
+function vBuilding(id){
+  const b = G(id); if (!b || b.t !== 'b') return null;
+  const us = T('u').filter(u => u.bid === id).sort(nat('name'));
+  const ids = new Set([id, ...us.map(u => u.id)]);
+  const open = openItems().filter(e => ids.has(e.par)).sort((a,b2) => b2.at - a.at);
+  const addr = b.addr ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.addr)}" target="_blank" rel="noopener">${esc(b.addr)}</a>` : '';
+  return page(b.name, `
+    <div class="card">${kv([['Address', addr, 1], ['Site contact', b.contact ? telify(b.contact) : '', 1], ['Access', b.access], ['Machine room', b.room], ['Notes', b.notes]])}
+    <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit building</a></div></div>
+    ${attSection(b, 'Add photos of the machine room, key box and access route, or documents like building drawings and contracts.')}
+    <h2 class="sec">Units · ${us.length}</h2>
+    <div class="list">${us.map(u => { const c = G(u.cid); return `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="t">${esc(c ? c.name : 'No controller set')}</div><div class="s">${esc([u.drive, u.door].filter(Boolean).join(' · '))}</div></div>${inspTag(u)}${chev}</a>`; }).join('')}</div>
+    <a class="btn block" href="#new-u-${id}">Add unit</a>
+    ${open.length ? `<h2 class="sec">Open items · ${open.length}</h2>${more('open-' + id, open, e => entryCard(e, true), 10)}` : ''}
+    <h2 class="sec">Building log</h2>${addEntry(id)}
+    ${more('log-' + id, entriesOf(id), e => entryCard(e, false)) || '<p class="muted">No entries for the building itself yet.</p>'}`,
+    {back:'#sites', tab:'sites'});
+}
+function vUnit(id){
+  const u = G(id); if (!u || u.t !== 'u') return null;
+  const b = G(u.bid), c = G(u.cid);
+  const procs = c ? T('p').filter(p => (p.cids || []).includes(c.id)).sort(nat('title')) : [];
+  return page(u.name, `
+    <div class="card">
+      <div class="ehead" style="margin-bottom:10px"><span class="disp">${esc(u.name)}</span>${u.status ? `<span class="tag ${u.status === 'In service' ? 'ok' : 'open'}">${esc(u.status)}</span>` : ''}${inspTag(u)}</div>
+      ${kv([['Building', b ? `<a href="#b-${b.id}">${esc(b.name)}</a>` : '', 1], ['Controller', c ? `<a href="#c-${c.id}">${esc(c.name)}</a>` : '', 1], ['TSSA device no.', u.dev], ['Next inspection due', u.nextInsp ? fmtDate(u.nextInsp) : ''], ['Last service', u.lastSvc ? fmtDate(u.lastSvc) : ''], ['Drive', u.drive], ['Door operator', u.door], ['Machine', u.machine], ['Capacity', u.cap], ['Speed', u.speed], ['Floors served', u.floors], ['Serial / job no.', u.serial], ['Settings on this unit', u.settings], ['Notes', u.notes]])}
+      <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit unit</a></div>
+    </div>
+    ${attSection(u, 'Add photos of nameplates, the controller, wiring and the pit, or documents like wiring diagrams and inspection reports.')}
+    ${procs.length ? `<h2 class="sec">Procedures for ${esc(c.name)}</h2><div class="list">${procs.map(p => `<a class="row" href="#p-${p.id}"><div class="main"><div class="t">${esc(p.title)}</div><div class="s">${esc(p.cat || '')}</div></div>${chev}</a>`).join('')}</div>` : ''}
+    <h2 class="sec">Unit log</h2>${addEntry(id)}
+    ${more('log-' + id, entriesOf(id), e => entryCard(e, false)) || '<p class="muted">No entries yet.</p>'}`,
+    {back: b ? '#b-' + b.id : '#sites', tab:'sites'});
+}
+function vLib(){
+  const isC = S.lib === 'c';
+  const cs = T('c').sort(nat('name')), ps = T('p').sort(nat('title'));
+  const list = isC
+    ? cs.map(c => { const n = T('u').filter(u => u.cid === c.id).length; return `<a class="row" href="#c-${c.id}" data-t="${esc((c.name + ' ' + (c.notes || '')).toLowerCase())}"><div class="main"><div class="t">${esc(c.name)}</div><div class="s">${n} unit${n === 1 ? '' : 's'}</div></div>${chev}</a>`; }).join('')
+    : ps.map(p => `<a class="row" href="#p-${p.id}" data-t="${esc((p.title + ' ' + (p.cat || '')).toLowerCase())}"><div class="main"><div class="t">${esc(p.title)}</div><div class="s">${esc(p.cat || '')} · ${(p.steps || '').split('\n').filter(s => s.trim()).length} steps</div></div>${chev}</a>`).join('');
+  const has = isC ? cs.length : ps.length;
+  return page('Library', `
+    <div class="seg two"><button data-act="lib" data-k="c" aria-pressed="${isC}">Controllers</button><button data-act="lib" data-k="p" aria-pressed="${!isC}">Procedures</button></div>
+    <a class="btn primary block" href="#new-${isC ? 'c' : 'p'}">${isC ? 'Add controller' : 'Add procedure'}</a>
+    ${has ? `<input type="search" id="lib-q" placeholder="Filter this list" aria-label="Filter this list"><div class="list" id="lib-list">${list}</div>` : empty(isC ? 'No controllers yet. Write each controller model once, then link units to it.' : 'No procedures yet. Write a test or adjustment once and reuse it on every unit.')}`,
+    {tab:'lib'});
+}
+function faultLines(txt){
+  return String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(.{1,24}?)\s[-–—|:]\s(.*)$/);
+    return m ? `<li data-t="${esc(l.toLowerCase())}"><span class="disp">${esc(m[1])}</span><span>${esc(m[2])}</span></li>` : `<li data-t="${esc(l.toLowerCase())}"><span>${esc(l)}</span></li>`;
+  }).join('');
+}
+function vCtrl(id){
+  const c = G(id); if (!c || c.t !== 'c') return null;
+  const us = T('u').filter(u => u.cid === id).sort(nat('name'));
+  const ps = T('p').filter(p => (p.cids || []).includes(id)).sort(nat('title'));
+  const fl = faultLines(c.faults);
+  return page(c.name, `
+    <div class="card">${kv([['Notes', c.notes]])}
+      <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit controller</a></div></div>
+    ${attSection(c, 'Add manuals, wiring diagrams, parameter sheets and board photos. Every unit on this controller links here.')}
+    ${fl ? `<h2 class="sec">Fault codes</h2><div class="card form"><input type="search" id="fault-q" placeholder="Find a fault code or word" aria-label="Find a fault code"><ul class="fl" id="fault-list">${fl}</ul></div>` : ''}
+    ${c.params ? `<h2 class="sec">Parameters</h2><div class="card"><pre class="mono">${esc(c.params)}</pre></div>` : ''}
+    ${c.dip ? `<h2 class="sec">DIP switches and jumpers</h2><div class="card"><pre class="mono">${esc(c.dip)}</pre></div>` : ''}
+    ${ps.length ? `<h2 class="sec">Procedures</h2><div class="list">${ps.map(p => `<a class="row" href="#p-${p.id}"><div class="main"><div class="t">${esc(p.title)}</div><div class="s">${esc(p.cat || '')}</div></div>${chev}</a>`).join('')}</div>` : ''}
+    <h2 class="sec">Units using this controller · ${us.length}</h2>
+    <div class="list">${us.map(u => `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="s">${esc(label(G(u.bid)))}</div></div>${chev}</a>`).join('')}</div>
+    <h2 class="sec">Controller log</h2>${addEntry(id)}
+    ${more('log-' + id, entriesOf(id), e => entryCard(e, false))}`,
+    {back:'#lib-c', tab:'lib'});
+}
+function vProc(id){
+  const p = G(id); if (!p || p.t !== 'p') return null;
+  const steps = String(p.steps || '').split('\n').map(s => s.trim()).filter(Boolean);
+  const st = S.steps[id] || (S.steps[id] = {});
+  const cs = (p.cids || []).map(G).filter(Boolean);
+  return page(p.title, `
+    <div class="card"><div class="ehead" style="margin-bottom:10px">${p.cat ? `<span class="tag k-note">${esc(p.cat)}</span>` : ''}</div>
+      ${kv([['Applies to', cs.map(c => `<a href="#c-${c.id}">${esc(c.name)}</a>`).join('\n'), 1], ['Notes', p.notes]])}
+      <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit procedure</a></div></div>
+    ${attSection(p, 'Add manual pages, test forms, diagrams or reference photos for this procedure.')}
+    <h2 class="sec">Steps · ${steps.length}</h2>
+    <div class="card"><ol class="steps">${steps.map((s, i) => `<li class="${st[i] ? 'done' : ''}"><label><input type="checkbox" data-act="step" data-p="${id}" data-i="${i}" ${st[i] ? 'checked' : ''}><span>${esc(s)}</span></label></li>`).join('') || '<li><span class="muted">No steps yet.</span></li>'}</ol>
+      ${steps.length ? `<div class="btnrow" style="margin-top:10px"><button class="btn" data-act="steps-reset" data-p="${id}">Clear ticks</button></div>` : ''}</div>
+    <h2 class="sec">Procedure log</h2>${addEntry(id)}
+    ${more('log-' + id, entriesOf(id), e => entryCard(e, false))}`,
+    {back:'#lib-p', tab:'lib'});
+}
+function vOpen(){
+  const all = S.rec.filter(e => e.t === 'e' && (e.k === 'call' || e.k === 'part') && (S.showDone || !e.done)).sort((a,b) => b.at - a.at);
+  const groups = new Map();
+  for (const e of all.slice(0, shown('open', 50))){ const b = buildingOf(e.par); const key = b ? b.id : (G(e.par) ? 'other' : 'inbox'); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(e); }
+  const gname = k => k === 'inbox' ? 'Inbox' : k === 'other' ? 'Controllers and procedures' : (G(k) || {}).name;
+  const due = inspDue();
+  return page('Open items', `
+    ${due.length ? `<h2 class="sec">Inspections due within 30 days · ${due.length}</h2><div class="list">${more('insp', due, u => `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="t">${esc(label(G(u.bid)) || 'No building')}</div><div class="s">Due ${esc(fmtDate(u.nextInsp))}</div></div>${inspTag(u)}${chev}</a>`)}</div><h2 class="sec">Callbacks and parts</h2>` : ''}
+    <div class="seg two"><button data-act="show-done" data-v="0" aria-pressed="${!S.showDone}">Still open</button><button data-act="show-done" data-v="1" aria-pressed="${S.showDone}">Include done</button></div>
+    ${all.length ? [...groups].map(([k, es]) => `<h2 class="sec">${esc(gname(k))} · ${es.length}</h2>${es.map(e => entryCard(e, true)).join('')}`).join('') + moreBtn('open', all.length, 50) : empty('Nothing open. Callbacks and parts you log will collect here until you mark them done.')}`,
+    {tab:'open'});
+}
+function vSearch(){
+  return page('Search', `<input type="search" id="q" placeholder="Fault code, building, part, anything" aria-label="Search everything" value="${esc(S.q)}" autocomplete="off"><div id="qres" class="list">${searchHtml()}</div>`, {back:'', tab:'', search:false});
+}
+function hay(r){
+  if (r.t === 'b') return [r.name, r.addr, r.contact, r.access, r.room, r.notes, attNames(r)];
+  if (r.t === 'u') return [r.name, r.dev, r.serial, r.drive, r.door, r.machine, r.settings, r.notes, label(r), (G(r.cid) || {}).name, attNames(r)];
+  if (r.t === 'c') return [r.name, r.notes, r.params, r.dip, r.faults, attNames(r)];
+  if (r.t === 'p') return [r.title, r.cat, r.steps, r.notes, attNames(r)];
+  return [r.text, r.code, label(G(r.par)), KINDS[r.k] && KINDS[r.k].l, attNames(r)];
+}
+function snippet(fields, q){
+  for (const f of fields){ const s = String(f || ''); const i = s.toLowerCase().indexOf(q); if (i >= 0){ const a = Math.max(0, i - 30); return (a ? '…' : '') + s.slice(a, i + q.length + 60).replace(/\s+/g, ' '); } }
+  return '';
+}
+function searchHtml(){
+  const q = S.q.trim().toLowerCase(); if (!q) return '<p class="muted">Searches buildings, units, controllers, fault codes, procedures and every log entry.</p>';
+  const hits = S.rec.filter(r => hay(r).some(f => String(f || '').toLowerCase().includes(q))).slice(0, 60);
+  if (!hits.length) return '<p class="muted">No matches.</p>';
+  const nm = {b:'Building', u:'Unit', c:'Controller', p:'Procedure'};
+  return hits.map(r => {
+    const href = r.t === 'e' ? (G(r.par) ? hrefOf(G(r.par)) : '#ee-' + r.id) : hrefOf(r);
+    const title = r.t === 'e' ? (KINDS[r.k].l + (r.code ? ' ' + r.code : '') + ' · ' + fmt(r.at)) : label(r);
+    return `<a class="row" href="${href}"><div class="main"><div class="t">${esc(title)}</div><div class="s">${esc(snippet(hay(r), q))}</div></div><span class="tag k-note">${r.t === 'e' ? (G(r.par) ? esc(label(G(r.par))) : 'Inbox') : nm[r.t]}</span></a>`;
+  }).join('');
+}
+
+/* ---------- forms ---------- */
+const SCHEMA = {
+  b:{name:'Building', fields:[
+    {k:'name', l:'Building name', req:1, ph:'e.g. Lakeside Plaza'},
+    {k:'addr', l:'Address'},
+    {k:'contact', l:'Site contact', ph:'Name and phone'},
+    {k:'access', l:'Access', a:1, ph:'Keys, codes, check-in, parking'},
+    {k:'room', l:'Machine room', a:1, ph:'Where it is and how to get in'},
+    {k:'notes', l:'Building notes', a:1}]},
+  u:{name:'Unit', fields:[
+    {k:'name', l:'Unit name', req:1, ph:'e.g. Car 1'},
+    {k:'dev', l:'TSSA device no.', ph:'Device or licence number'},
+    {k:'cid', l:'Controller', sel:'ctrl'},
+    {k:'nextInsp', l:'Next inspection due', d:1},
+    {k:'lastSvc', l:'Last service', d:1},
+    {k:'drive', l:'Drive', ph:'Make and model'},
+    {k:'door', l:'Door operator', ph:'Make and model'},
+    {k:'machine', l:'Machine and motor', ph:'Geared, gearless, hydraulic…'},
+    {k:'cap', l:'Capacity', ph:'e.g. 1588 kg / 3500 lb'},
+    {k:'speed', l:'Speed', ph:'e.g. 1.0 m/s'},
+    {k:'floors', l:'Floors served', ph:'e.g. B, 1-12'},
+    {k:'serial', l:'Serial / job no.'},
+    {k:'status', l:'Status', sel:'status'},
+    {k:'settings', l:'Settings on this unit', a:1, ph:'Parameters that differ from the controller defaults'},
+    {k:'notes', l:'Unit notes', a:1}]},
+  c:{name:'Controller', fields:[
+    {k:'name', l:'Maker and model', req:1, ph:'e.g. Example Microprocessor MP-2'},
+    {k:'notes', l:'Notes', a:1, ph:'How to get into menus, inspection switches, quirks'},
+    {k:'faults', l:'Fault codes', a:1, rows:8, ph:'One per line:\nF12 - door zone sensor - check magnet and cable'},
+    {k:'params', l:'Parameters', a:1, rows:6, ph:'P04 door dwell time - 5 s'},
+    {k:'dip', l:'DIP switches and jumpers', a:1, rows:4}]},
+  p:{name:'Procedure', fields:[
+    {k:'title', l:'Procedure name', req:1, ph:'e.g. Door zone sensor check'},
+    {k:'cat', l:'Category', sel:'cat'},
+    {k:'cids', l:'Applies to controllers', sel:'multi'},
+    {k:'steps', l:'Steps', a:1, rows:10, ph:'One step per line'},
+    {k:'notes', l:'Notes', a:1}]}
+};
+function fieldHtml(f, r){
+  const v = r[f.k] ?? '';
+  const id = 'f-' + f.k;
+  if (f.sel === 'multi'){
+    const cs = T('c').sort(nat('name'));
+    return `<div><label>${f.l}</label><div class="checks">${cs.map(c => `<label><input type="checkbox" name="f-cids" value="${c.id}" ${(r.cids || []).includes(c.id) ? 'checked' : ''}><span>${esc(c.name)}</span></label>`).join('') || '<span class="muted">Add a controller first, then link it here.</span>'}</div></div>`;
+  }
+  if (f.sel){
+    const opts = f.sel === 'ctrl' ? `<option value="">None</option>` + T('c').sort(nat('name')).map(c => `<option value="${c.id}" ${v === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')
+      : (f.sel === 'status' ? STATUS : CATS).map(o => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
+    return `<div><label for="${id}">${f.l}</label><select id="${id}">${opts}</select></div>`;
+  }
+  if (f.d) return `<div><label for="${id}">${f.l}</label><input id="${id}" type="date" value="${esc(v)}"></div>`;
+  if (f.a) return `<div><label for="${id}">${f.l}</label><textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
+  return `<div><label for="${id}">${f.l}${f.req ? ' (required)' : ''}</label><input id="${id}" type="text" value="${esc(v)}" placeholder="${esc(f.ph || '')}" autocomplete="off"></div>`;
+}
+function vForm(type, r, isNew){
+  const sc = SCHEMA[type];
+  const back = isNew ? (type === 'b' ? '#sites' : type === 'u' ? '#b-' + r.bid : type === 'c' ? '#lib-c' : '#lib-p') : hrefOf(r);
+  return page((isNew ? 'New ' : 'Edit ') + sc.name.toLowerCase(), `
+    <div class="card form" id="rf" data-type="${type}" data-id="${r.id}" data-new="${isNew ? 1 : 0}">
+      ${sc.fields.map(f => fieldHtml(f, r)).join('')}
+      <button class="btn primary block" data-act="save-form">Save</button>
+      <a class="btn block" href="${back}">Cancel</a>
+    </div>
+    ${isNew ? '' : `<button class="btn danger block" data-act="del-ask">Delete this ${sc.name.toLowerCase()}</button>
+    <div class="confirm" id="del-box" hidden><b>Delete ${esc(label(r))}?</b><span class="muted">${type === 'b' ? 'This also deletes its units and every log entry under them.' : 'This also deletes its log entries and photos.'} It cannot be undone. Back up first if unsure.</span><div class="btnrow"><button class="btn danger" data-act="del-do" data-id="${r.id}">Yes, delete</button><button class="btn" data-act="del-cancel">Keep it</button></div></div>`}`,
+    {back, tab: type === 'b' || type === 'u' ? 'sites' : 'lib', search:false});
+}
+function vEntryEdit(id){
+  const e = G(id); if (!e || e.t !== 'e') return null;
+  const back = G(e.par) ? hrefOf(G(e.par)) : '#cap';
+  return page('Edit entry', `
+    <div class="card form" id="ee" data-id="${id}">
+      <div class="seg" role="group" aria-label="Entry type">${Object.keys(KINDS).map(k => `<button type="button" data-act="ee-kind" data-k="${k}" aria-pressed="${e.k === k}">${KINDS[k].l}</button>`).join('')}</div>
+      <div><label for="ee-text">Details</label><textarea id="ee-text" rows="5">${esc(e.text)}</textarea></div>
+      <div><label for="ee-code">Fault code (optional)</label><input id="ee-code" type="text" value="${esc(e.code || '')}"><div id="ee-fhint" style="margin-top:8px">${faultHint(e.par, e.code)}</div></div>
+      <div><label for="ee-at">When</label><input id="ee-at" type="datetime-local" value="${ymd(e.at)}T${hm(e.at)}"></div>
+      <div><label for="ee-att">Filed under</label><select id="ee-att">${attachOptions(e.par)}</select></div>
+      <div><label>Photos and documents</label><div id="ee-files" style="display:grid;gap:10px">${eeFilesHtml(e)}</div></div>
+      <button class="btn primary block" data-act="ee-save">Save</button>
+      <a class="btn block" href="${back}">Cancel</a>
+    </div>
+    <button class="btn danger block" data-act="del-ask">Delete this entry</button>
+    <div class="confirm" id="del-box" hidden><b>Delete this entry and its photos?</b><div class="btnrow"><button class="btn danger" data-act="del-do" data-id="${id}">Yes, delete</button><button class="btn" data-act="del-cancel">Keep it</button></div></div>`,
+    {back, search:false});
+}
+function vData(){
+  const n = t => T(t).length;
+  const photos = S.rec.filter(e => e.t === 'e').reduce((a, e) => a + (e.ph ? e.ph.length : 0), 0);
+  const atts = S.rec.reduce((a, r) => a + (r.att ? r.att.length : 0), 0);
+  const hasEx = S.rec.some(r => r.ex);
+  return page('Backup and data', `${memBanner()}
+    <div class="card"><div class="sum">
+      <div><b>${n('b')}</b><span>Buildings</span></div><div><b>${n('u')}</b><span>Units</span></div>
+      <div><b>${n('c')}</b><span>Controllers</span></div><div><b>${n('p')}</b><span>Procedures</span></div>
+      <div><b>${n('e')}</b><span>Log entries</span></div><div><b>${photos}</b><span>Entry photos</span></div><div><b>${atts}</b><span>Attachments</span></div></div>
+      <p class="muted" style="margin:12px 0 0">Last full backup: ${S.lastBackup ? esc(fmt(S.lastBackup)) : 'never'}<br><span id="usage"></span></p></div>
+    <h2 class="sec">Export</h2>
+    <div class="card form">
+      <button class="btn primary block" data-act="export-json">Export full backup (.zip)</button>
+      <p class="muted" style="margin:0">Everything including photos, in one file. This is the file you restore from. Keep a copy off this phone, for example in Google Drive.</p>
+      <button class="btn block" data-act="export-md">Export for Obsidian (.zip)</button>
+      <p class="muted" style="margin:0">One Markdown note per building, unit, controller and procedure, with linked notes and photos. Unzip into an Obsidian vault.</p>
+      <button class="btn block" data-act="share" id="share-btn" hidden>Share backup with another app</button>
+    </div>
+    <h2 class="sec">Restore</h2>
+    <div class="card form">
+      <label class="btn block">Choose a backup file<input id="imp-file" type="file" accept=".zip,.json,application/zip,application/json" hidden></label>
+      <p class="muted" style="margin:0">Takes the .zip backup, or a .json backup from build 001.</p>
+      <div id="imp-sum"></div>
+    </div>
+    <h2 class="sec">Import buildings and cars</h2>
+    <div class="card form">
+      <p class="muted" style="margin:0">From a spreadsheet, one row per car. Rows with the same building name are grouped into one building. Buildings and cars that already exist are not duplicated; only their blank details are filled in.</p>
+      <label class="btn block">Choose a spreadsheet (.xlsx or .csv)<input id="sheet-file" type="file" accept=".csv,.xlsx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+      <button class="btn block" data-act="sheet-template">Save a blank template (.csv)</button>
+      <div id="sheet-box" style="display:grid;gap:12px">${S.sheet ? sheetBoxHtml() : ''}</div>
+    </div>
+    <h2 class="sec">This phone</h2>
+    <div class="card form">
+      <p class="muted" style="margin:0">Offline use: ${S.sw ? '<b>ready</b>, the app is cached on this phone.' : 'not set up in this view. Open the installed copy for offline use.'}<br>Storage protected from automatic clearing: ${S.persisted === null ? 'unknown' : S.persisted ? '<b>yes</b>' : 'not guaranteed, so back up regularly'}</p>
+      ${S.installEv ? '<button class="btn block" data-act="install">Add to home screen</button>' : ''}
+      ${hasEx ? '<button class="btn block" data-act="rm-sample">Remove example data</button>' : '<button class="btn block" data-act="sample">Load example data</button>'}
+      <button class="btn danger block" data-act="clear-ask">Erase everything on this phone</button>
+      <div class="confirm" id="clear-box" hidden><b>Erase all buildings, units, notes and photos?</b><span class="muted">Export a backup first. This cannot be undone.</span><div class="btnrow"><button class="btn danger" data-act="clear-do">Yes, erase</button><button class="btn" data-act="clear-cancel">Cancel</button></div></div>
+    </div>
+    <p class="muted" style="text-align:center">Field Notes · build ${BUILD}</p>`,
+    {tab:'data', search:false});
+}
+
+/* ---------- router / render ---------- */
+const NAV = [['cap','Capture','#cap'],['sites','Sites','#sites'],['lib','Library','#lib'],['open','Open','#open'],['data','Backup','#data']];
+function render(keep){
+  const h = location.hash.slice(1), p = h.split('-');
+  if (p[0] === 'lib') S.lib = p[1] === 'p' ? 'p' : p[1] === 'c' ? 'c' : (S.lib || 'c');
+  let v = null;
+  switch (p[0]){
+    case '': case 'cap': v = vCap(); break;
+    case 'sites': v = vSites(); break;
+    case 'lib': v = vLib(); break;
+    case 'open': v = vOpen(); break;
+    case 'data': v = vData(); break;
+    case 'search': v = vSearch(); break;
+    case 'b': v = vBuilding(p[1]); break;
+    case 'u': v = vUnit(p[1]); break;
+    case 'c': v = vCtrl(p[1]); break;
+    case 'p': v = vProc(p[1]); break;
+    case 'ee': v = vEntryEdit(p[1]); break;
+    case 'a': v = vAtt(p[1]); break;
+    case 'new':
+      if (p[1] === 'b') v = vForm('b', {id:uid(), t:'b'}, true);
+      else if (p[1] === 'u' && G(p[2])) v = vForm('u', {id:uid(), t:'u', bid:p[2], status:'In service'}, true);
+      else if (p[1] === 'c') v = vForm('c', {id:uid(), t:'c'}, true);
+      else if (p[1] === 'p') v = vForm('p', {id:uid(), t:'p', cat:'Testing', cids:[]}, true);
+      break;
+    case 'edit': { const r = G(p[1]); if (r && SCHEMA[r.t]) v = vForm(r.t, JSON.parse(JSON.stringify(r)), false); break; }
+  }
+  if (!v) v = page('Not found', empty('That record is gone.', '<a class="btn" href="#sites">Go to Sites</a>'), {tab:'sites', search:false});
+  const y = window.scrollY;
+  $('#app').innerHTML = `<header class="top">${v.back ? `<a class="iconbtn" href="${v.back}" aria-label="Back">${ICON.back}</a>` : ''}<h1>${esc(v.title)}</h1><span class="bld">BLD ${BUILD}</span>${v.search ? `<a class="iconbtn" href="#search" aria-label="Search">${ICON.search}</a>` : ''}</header><main>${S.updateReady ? '<div class="banner">A new version of Field Notes is ready. <button class="btn" data-act="reload" style="margin-top:8px">Reload now</button></div>' : ''}${v.body}</main>`;
+  const oc = openItems().length + inspDue().length;
+  $('#nav').innerHTML = NAV.map(([k, l, href]) => `<a href="${href}" ${v.tab === k ? 'aria-current="page"' : ''}>${ICON[k === 'cap' ? 'cap' : k]}<span>${l}</span>${k === 'open' && oc ? `<span class="badge">${oc}</span>` : ''}</a>`).join('');
+  document.title = (v.title ? v.title + ' · ' : '') + 'Field Notes';
+  hydrate($('#app'));
+  const sb = $('#share-btn'); if (sb && canShareZip()) sb.hidden = false;
+  if (p[0] === 'a') prepShare(p[1]);
+  if (p[0] === 'data') showUsage();
+  if (keep) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  if (p[0] === 'search'){ const q = $('#q'); if (q && !S.q) q.focus(); }
+}
+
+/* ---------- entries ---------- */
+async function resize(file, max, q){
+  try {
+    const bm = await createImageBitmap(file);
+    const sc = Math.min(1, max / Math.max(bm.width, bm.height));
+    const w = Math.round(bm.width * sc), h = Math.round(bm.height * sc);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bm, 0, 0, w, h);
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+  } catch(e){ return null; }
+}
+async function shrink(file){ return (await resize(file, 1600, 0.72)) || file; }
+async function addFiles(files, docMode){
+  for (const f of files){
+    if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
+    if (/^image\//.test(f.type)){
+      const sm = await resize(f, 1600, 0.72);
+      if (sm || !docMode){ const bl = sm || f; S.pend.push({id:uid(), kind:'img', blob:bl, url:URL.createObjectURL(bl), thumb: sm ? await resize(sm, 320, 0.7) : null}); continue; }
+    }
+    S.pend.push({id:uid(), kind:'doc', blob:f, name:f.name || 'Document', type:f.type || 'application/octet-stream'});
+  }
+  const box = $('#e-pend'); if (box) box.innerHTML = pendHtml();
+}
+async function saveEntry(par){
+  const text = $('#e-text').value.trim();
+  const code = $('#e-code') ? $('#e-code').value.trim() : '';
+  if (!text && !S.pend.length){ toast('Type a note or add a photo first'); return; }
+  const target = par === '' ? $('#e-att').value : par;
+  const atIn = $('#e-at') ? $('#e-at').value : '';
+  const atT = atIn ? new Date(atIn).getTime() : NaN;
+  const id = uid(), ph = [];
+  const att = [];
+  for (const x of S.pend){
+    if (x.kind === 'doc'){ await dbPut('photo', {id:x.id, blob:x.blob, ref:id, name:x.name, type:x.type}); att.push({id:x.id, name:x.name, type:x.type, size:x.blob.size, at:Date.now(), kind:'doc'}); }
+    else { await dbPut('photo', {id:x.id, blob:x.blob, thumb:x.thumb, ref:id, name:x.id}); PURL.set(x.id, x.url); ph.push(x.id); }
+  }
+  await saveRec({id, t:'e', k:S.kind, text, code:S.kind === 'fault' ? code : '', par:target, at:isNaN(atT) ? Date.now() : atT, done:false, ph, att});
+  S.pend = []; S.draft = ''; if (par === '') S.attach = target;
+  if (target) await pushRecent(target);
+  toast(target ? 'Saved to ' + label(G(target)) : 'Saved to Inbox');
+  render(true);
+  const d = $('#addwrap'); if (d) d.open = false;
+}
+
+/* ---------- export ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b){ let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+async function makeZip(files){
+  const enc = new TextEncoder(), parts = [], cds = []; let off = 0;
+  const n = new Date(), dt = ((n.getFullYear() - 1980) << 9) | ((n.getMonth() + 1) << 5) | n.getDate(), tm = (n.getHours() << 11) | (n.getMinutes() << 5) | (n.getSeconds() >> 1);
+  for (const f of files){
+    const nm = enc.encode(f.name); let crc, sz;
+    if (f.data instanceof Blob){ const u = new Uint8Array(await f.data.arrayBuffer()); crc = crc32(u); sz = u.length; } else { crc = crc32(f.data); sz = f.data.length; }
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, tm, true); lh.setUint16(12, dt, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
+    lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nm, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, tm, true); ch.setUint16(14, dt, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true);
+    ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+    cds.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + sz;
+  }
+  const cdSize = cds.reduce((a, c) => a + c.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cds, new Uint8Array(end.buffer)], {type:'application/zip'});
+}
+function stamp(){ const n = new Date(); return ymd(n) + '_' + pad(n.getHours()) + pad(n.getMinutes()); }
+async function saveFile(name, blob){
+  let d = null;
+  try { d = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch(e){}
+  if (d){
+    try { await d.save({filename:name, data:blob}); toast('Saved ' + name); return true; }
+    catch(e){ toast(e && e.code === 'declined' ? 'Save cancelled' : 'Could not save: ' + ((e && (e.message || e.code)) || 'unknown error')); return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000); toast('Saved ' + name); return true;
+}
+function toB64(blob){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); }); }
+function fromB64(b64, type){ const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], {type}); }
+const extOf = b => /png/.test(b.type || '') ? 'png' : /webp/.test(b.type || '') ? 'webp' : 'jpg';
+const TYPEEXT = {'application/pdf':'pdf', 'text/plain':'txt', 'text/csv':'csv', 'application/msword':'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx', 'application/vnd.ms-excel':'xls', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx'};
+function extFor(p){
+  const m = /\.([a-z0-9]{1,5})$/i.exec(p.name || ''); if (m) return m[1].toLowerCase();
+  const t = (p.blob && p.blob.type) || p.type || '';
+  return /^image\//.test(t) ? extOf({type:t}) : (TYPEEXT[t] || 'bin');
+}
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const extLabel = a => extFor({name:a.name, type:a.type}).toUpperCase().slice(0, 4);
+const attNames = r => (r.att || []).map(a => a.name).join(' ');
+const attOwner = id => S.rec.find(r => (r.att || []).some(a => a.id === id));
+const attFileName = a => /\.[a-z0-9]{1,5}$/i.test(a.name) ? a.name : a.name + '.' + extFor({name:'', type:a.type});
+function attSection(r, hint){
+  const att = r.att || [], imgs = att.filter(a => a.kind === 'img'), docs = att.filter(a => a.kind !== 'img');
+  return `<h2 class="sec">Photos and documents · ${att.length}</h2>
+    <div class="card form">
+      ${imgs.length ? `<div class="thumbs">${imgs.slice(0, shown('ph-' + r.id, 24)).map(a => `<a href="#a-${a.id}" aria-label="${esc(a.name)}"><img src="${BLANK}" data-th="${a.id}" alt="${esc(a.name)}" width="88" height="88"></a>`).join('')}</div>${moreBtn('ph-' + r.id, imgs.length, 24)}` : ''}
+      ${docs.length ? `<div class="list">${more('doc-' + r.id, docs, a => `<a class="row doc" href="#a-${a.id}"><span class="disp">${esc(extLabel(a))}</span><div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtSize(a.size || 0)} · added ${esc(fmtDate(ymd(a.at)))}</div></div>${chev}</a>`, 20)}</div>` : ''}
+      ${att.length ? '' : `<p class="muted" style="margin:0">${esc(hint)}</p>`}
+      <div class="btnrow">
+        <label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-att="${r.id}" hidden></label>
+        <label class="btn">Add photos<input type="file" accept="image/*" multiple data-att="${r.id}" hidden></label>
+        <label class="btn">Add document<input type="file" multiple data-att="${r.id}" hidden></label>
+      </div>
+    </div>`;
+}
+async function addAtt(rid, files){
+  const r = G(rid); if (!r || !files.length) return;
+  toast('Adding ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '…');
+  let n = 0, skipped = 0;
+  for (const f of files){
+    if (f.size > 100 * 1048576){ skipped++; continue; }
+    let blob = f, kind = 'doc', name = f.name || '';
+    if (/^image\//.test(f.type)){
+      const sm = await resize(f, 2560, 0.82);
+      if (sm){ blob = sm; kind = 'img'; name = name ? name.replace(/\.[a-z0-9]{1,5}$/i, '') + '.jpg' : ''; }
+      else if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) kind = 'img';
+    }
+    if (!name || /^\d{8,}\.\w+$/.test(name) || /^image\.\w+$/i.test(name)) name = (kind === 'img' ? 'Photo ' : 'Document ') + ymd(Date.now()) + ' ' + hm(Date.now()).replace(':', '') + (n ? '-' + (n + 1) : '') + (kind === 'img' ? '.jpg' : '');
+    const id = uid(), type = blob.type || f.type || 'application/octet-stream';
+    await dbPut('photo', {id, blob, ref:rid, name, type, thumb: kind === 'img' ? await resize(blob, 320, 0.7) : null});
+    (r.att = r.att || []).push({id, name, type, size:blob.size, at:Date.now(), kind});
+    n++;
+  }
+  await saveRec(r);
+  toast((n ? 'Added ' + n + ' file' + (n === 1 ? '' : 's') : 'Nothing added') + (skipped ? '. ' + skipped + ' over 100 MB skipped' : ''));
+  render(true);
+}
+function vAtt(id){
+  const r = attOwner(id); if (!r) return null;
+  const a = r.att.find(x => x.id === id), img = a.kind === 'img';
+  return page(a.name, `
+    ${img ? `<img class="full" src="${BLANK}" data-ph="${a.id}" data-act="lb" alt="${esc(a.name)}">` : `<div class="card docbig"><span class="disp">${esc(extLabel(a))}</span><div style="min-width:0"><div class="t">${esc(a.name)}</div><div class="muted">${fmtSize(a.size || 0)}</div></div></div>`}
+    <div class="card form">
+      <button class="btn primary block" data-act="att-open" data-id="${id}">${img ? 'Save a copy to the phone' : 'Open (saves to Downloads)'}</button>
+      <button class="btn block" data-act="att-share" data-id="${id}" id="att-share" hidden>Share or open in another app</button>
+      <div><label for="att-name">Name</label><input id="att-name" type="text" value="${esc(a.name)}" autocomplete="off"></div>
+      <button class="btn block" data-act="att-rename" data-id="${id}">Save name</button>
+      <p class="muted" style="margin:0">Attached to <a href="${ownerHref(r)}">${esc(ownerLabel(r))}</a> · added ${esc(fmt(a.at))}</p>
+    </div>
+    <button class="btn danger block" data-act="att-del" data-id="${id}">Remove this ${img ? 'photo' : 'document'}</button>`,
+    {back:ownerHref(r), tab:(r.t === 'b' || r.t === 'u' || r.t === 'e') ? 'sites' : 'lib', search:false});
+}
+async function prepShare(id){
+  S.shareFile = null;
+  const r = attOwner(id), a = r && r.att.find(x => x.id === id), p = await photoRec(id);
+  if (!a || !p) return;
+  try {
+    const f = new File([p.blob], attFileName(a), {type:p.blob.type || a.type});
+    if (navigator.share && navigator.canShare && navigator.canShare({files:[f]})){ S.shareFile = f; const b = $('#att-share'); if (b) b.hidden = false; }
+  } catch(e){}
+}
+function showUsage(){
+  try { navigator.storage.estimate().then(e => { const u = $('#usage'); if (u) u.textContent = 'Space used on this phone: ' + fmtSize(e.usage || 0); }).catch(() => {}); } catch(e){}
+}
+const ownerHref = r => r.t === 'e' ? '#ee-' + r.id : hrefOf(r);
+const ownerLabel = r => r.t === 'e' ? KINDS[r.k].l + (G(r.par) ? ' entry on ' + label(G(r.par)) : ' entry in the Inbox') : label(r);
+const docRow = a => `<a class="row doc" href="#a-${a.id}"><span class="disp">${esc(extLabel(a))}</span><div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtSize(a.size || 0)}</div></div>${chev}</a>`;
+function eeFilesHtml(e){
+  return `${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<div class="pend"><img src="${BLANK}" data-th="${p}" data-act="lb" alt="Photo" width="88" height="88"><button data-act="ee-ph-rm" data-p="${p}" aria-label="Remove photo">×</button></div>`).join('')}</div>` : ''}
+    ${(e.att && e.att.length) ? `<div class="list">${e.att.map(docRow).join('')}</div>` : ''}
+    <div class="btnrow">
+      <label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-eadd="${e.id}" hidden></label>
+      <label class="btn">Gallery<input type="file" accept="image/*" multiple data-eadd="${e.id}" hidden></label>
+      <label class="btn">Document<input type="file" multiple data-eadd="${e.id}" data-doc="1" hidden></label>
+    </div>`;
+}
+async function addToEntry(eid, files, docMode){
+  const e = G(eid); if (!e || !files.length) return;
+  let n = 0;
+  for (const f of files){
+    if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
+    const id = uid();
+    if (/^image\//.test(f.type)){
+      const sm = await resize(f, 1600, 0.72);
+      if (sm || !docMode){ const bl = sm || f; await dbPut('photo', {id, blob:bl, thumb: sm ? await resize(sm, 320, 0.7) : null, ref:eid, name:id}); (e.ph = e.ph || []).push(id); n++; continue; }
+    }
+    const type = f.type || 'application/octet-stream', name = f.name || 'Document';
+    await dbPut('photo', {id, blob:f, ref:eid, name, type});
+    (e.att = e.att || []).push({id, name, type, size:f.size, at:Date.now(), kind:'doc'}); n++;
+  }
+  await saveRec(e);
+  const box = $('#ee-files'); if (box){ box.innerHTML = eeFilesHtml(e); hydrate(box); }
+  if (n) toast('Added ' + n + ' file' + (n === 1 ? '' : 's') + ' to the entry');
+}
+function faultMeaning(par, code){
+  code = String(code || '').trim().toLowerCase(); if (!code) return null;
+  const r = G(par), c = r ? (r.t === 'u' ? G(r.cid) : r.t === 'c' ? r : null) : null;
+  if (!c) return null;
+  for (const l of String(c.faults || '').split('\n')){
+    const t = l.trim(); if (!t) continue;
+    const m = t.match(/^(.{1,24}?)\s[-–—|:]\s(.*)$/);
+    if ((m ? m[1] : t.split(/\s+/)[0]).trim().toLowerCase() === code) return {ctrl:c.name, cid:c.id, text:m ? m[2] : t};
+  }
+  return {ctrl:c.name, cid:c.id, text:null};
+}
+function faultHint(par, code){
+  const f = faultMeaning(par, code); if (!f) return '';
+  return f.text ? `<div class="banner fhint"><b>${esc(String(code).trim())}</b> on ${esc(f.ctrl)}: ${esc(f.text)}</div>`
+    : `<p class="muted" style="margin:0">${esc(String(code).trim())} is not in the <a href="#c-${f.cid}">${esc(f.ctrl)}</a> fault list yet.</p>`;
+}
+function updFaultHint(){
+  const h = $('#e-fhint'), c = $('#e-code'); if (!h || !c) return;
+  const btn = $('[data-act=save-entry]'), par = btn && btn.dataset.par ? btn.dataset.par : ($('#e-att') ? $('#e-att').value : '');
+  h.innerHTML = faultHint(par, c.value);
+}
+function faultLine(e){
+  if (e.k !== 'fault' || !e.code) return '';
+  const f = faultMeaning(e.par, e.code);
+  return f && f.text ? `<div class="where">${esc(e.code)} on ${esc(f.ctrl)}: ${esc(f.text)}</div>` : '';
+}
+
+/* spreadsheet import: one row per car */
+const IMPF = [
+  ['bname', 'Building name', /^(building|bldg|site|property|location|customer)( ?name)?$/i, 'b', 'name'],
+  ['addr', 'Address', /addr|street/i, 'b', 'addr'],
+  ['contact', 'Site contact', /contact|super|phone/i, 'b', 'contact'],
+  ['access', 'Access', /access|keys?\b|lock ?box/i, 'b', 'access'],
+  ['room', 'Machine room', /machine ?room/i, 'b', 'room'],
+  ['bnotes', 'Building notes', /(building|site) notes/i, 'b', 'notes'],
+  ['uname', 'Car / unit name', /^(car|unit|elevator|lift|device)( ?(name|id|no\.?|#|number))?$/i, 'u', 'name'],
+  ['dev', 'TSSA device no.', /tssa|licen[cs]e|device ?(no|number|#|id)/i, 'u', 'dev'],
+  ['ctrl', 'Controller', /control/i, 'u', 'cid'],
+  ['drive', 'Drive', /drive|vfd/i, 'u', 'drive'],
+  ['door', 'Door operator', /door/i, 'u', 'door'],
+  ['machine', 'Machine', /^machine$|machine type|motor|^type$/i, 'u', 'machine'],
+  ['cap', 'Capacity', /capacity|\bload\b|\bkg\b|\blbs?\b/i, 'u', 'cap'],
+  ['speed', 'Speed', /speed|fpm|m\/s/i, 'u', 'speed'],
+  ['floors', 'Floors served', /floor|stops|landings/i, 'u', 'floors'],
+  ['serial', 'Serial / job no.', /serial|job/i, 'u', 'serial'],
+  ['lastSvc', 'Last service', /last|service|visit/i, 'u', 'lastSvc'],
+  ['nextInsp', 'Next inspection due', /^(?!.*last).*(next|due|inspection)/i, 'u', 'nextInsp'],
+  ['unotes', 'Unit notes', /(unit|car) notes|^notes$|comments/i, 'u', 'notes']
+];
+const SHEET_TEMPLATE = 'Building,Address,Site contact,Access,Machine room,Car,TSSA device no.,Controller,Drive,Door operator,Machine,Capacity,Speed,Floors served,Serial / job no.,Last service,Next inspection due,Unit notes\r\n'
+  + '"Example Tower","1 Main St, Hamilton ON","Super, 905-555-0100",Key at front desk,"Roof, east stair",Car 1,,,,,Traction,1588 kg,1.0 m/s,1-12,,2026-11-01,2027-03-15,\r\n'
+  + '"Example Tower","1 Main St, Hamilton ON",,,,Car 2,,,,,Traction,1588 kg,1.0 m/s,1-12,,2026-11-01,2027-03-15,\r\n';
+function parseCSV(text){
+  text = text.replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/)[0] || '';
+  const delim = [',', ';', '\t'].map(d => [d, first.split(d).length]).sort((x, y) => y[1] - x[1])[0][0];
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++){
+    const ch = text[i];
+    if (q){ if (ch === '"'){ if (text[i + 1] === '"'){ f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim){ row.push(f); f = ''; }
+    else if (ch === '\n' || ch === '\r'){ if (ch === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += ch;
+  }
+  if (f !== '' || row.length){ row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+const colIndex = s => s ? [...s.toUpperCase()].reduce((acc, ch) => acc * 26 + ch.charCodeAt(0) - 64, 0) - 1 : -1;
+async function parseXLSX(file){
+  const z = await readZip(file);
+  const txt = async n => z[n] ? (await unzipEntry(z[n])).text() : null;
+  const dp = new DOMParser(), xml = t => dp.parseFromString(t, 'application/xml');
+  let sheetPath = 'xl/worksheets/sheet1.xml';
+  const wb = await txt('xl/workbook.xml'), rels = await txt('xl/_rels/workbook.xml.rels');
+  if (wb && rels){
+    const sh = xml(wb).getElementsByTagName('sheet')[0];
+    const rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+    const rel = [...xml(rels).getElementsByTagName('Relationship')].find(x => x.getAttribute('Id') === rid);
+    if (rel){ const t = rel.getAttribute('Target'); const path = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, ''); if (z[path]) sheetPath = path; }
+  }
+  if (!z[sheetPath]) throw new Error('no worksheet found in this file');
+  const ss = await txt('xl/sharedStrings.xml');
+  const strings = ss ? [...xml(ss).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const dateStyles = new Set(), st = await txt('xl/styles.xml');
+  if (st){
+    const sx = xml(st), custom = {};
+    [...sx.getElementsByTagName('numFmt')].forEach(n => custom[n.getAttribute('numFmtId')] = n.getAttribute('formatCode') || '');
+    const xfs = sx.getElementsByTagName('cellXfs')[0];
+    if (xfs) [...xfs.getElementsByTagName('xf')].forEach((xf, i) => { const id = +xf.getAttribute('numFmtId'); const code = (custom[id] || '').replace(/\[[^\]]*\]|"[^"]*"/g, ''); if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[dy]/i.test(code)) dateStyles.add(i); });
+  }
+  const rows = [];
+  for (const r of xml(await txt(sheetPath)).getElementsByTagName('row')){
+    const row = [];
+    for (const c of r.getElementsByTagName('c')){
+      const col = colIndex((c.getAttribute('r') || '').replace(/\d+/g, ''));
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], si = +c.getAttribute('s');
+      let val = '';
+      if (t === 's') val = strings[+(v && v.textContent)] || '';
+      else if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+      else if (t === 'b') val = v && v.textContent === '1' ? 'TRUE' : 'FALSE';
+      else if (v){ val = v.textContent; if (t !== 'str' && dateStyles.has(si) && !isNaN(+val)){ const ms = Math.round((+val - 25569) * 864e5); val = ymd(ms + new Date(ms).getTimezoneOffset() * 60000); } }
+      row[col >= 0 ? col : row.length] = val;
+    }
+    rows.push(Array.from(row, x => x == null ? '' : String(x)));
+  }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+async function readSheet(file){
+  try {
+    const rows = /\.xlsx$/i.test(file.name) ? await parseXLSX(file) : parseCSV(await file.text());
+    if (rows.length < 2) throw new Error('it needs a header row and at least one row of data');
+    const hdr = rows[0].map(h => String(h).trim()), map = {}, used = new Set();
+    for (const [k, , re] of IMPF){ const i = hdr.findIndex((h, j) => h && !used.has(j) && re.test(h)); map[k] = i; if (i >= 0) used.add(i); }
+    S.sheet = {name:file.name, rows, map};
+  } catch(e){ S.sheet = null; $('#sheet-box').innerHTML = `<div class="banner bad">That spreadsheet could not be read: ${esc(e.message || e)}</div>`; return; }
+  $('#sheet-box').innerHTML = sheetBoxHtml();
+}
+function normDate(v){
+  v = String(v || '').trim(); if (!v) return '';
+  let m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if (m) return m[1] + '-' + pad(+m[2]) + '-' + pad(+m[3]);
+  m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
+  if (m){ let a1 = +m[1], a2 = +m[2], y = +m[3]; if (y < 100) y += 2000; const [mo, d] = a1 > 12 ? [a2, a1] : [a1, a2]; if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) return y + '-' + pad(mo) + '-' + pad(d); return null; }
+  const t = Date.parse(v); return isNaN(t) ? null : ymd(t);
+}
+function planSheet(){
+  const {rows, map} = S.sheet, val = (row, k) => map[k] >= 0 ? String(row[map[k]] ?? '').trim() : '';
+  const W = new Map(), wr = r => { if (!W.has(r.id)) W.set(r.id, JSON.parse(JSON.stringify(r))); return W.get(r.id); };
+  const created = [], st = {nb:0, nu:0, nc:0, filled:0, skipped:0, badDates:0};
+  const bBy = new Map(T('b').map(b => [b.name.trim().toLowerCase(), b]));
+  const uBy = new Map(T('u').map(u => [u.bid + '|' + u.name.trim().toLowerCase(), u]));
+  const cBy = new Map(T('c').map(c => [c.name.trim().toLowerCase(), c]));
+  const isNew = r => created.includes(r);
+  const fill = (r, f, v) => { if (!v) return r; if (isNew(r)){ r[f] = v; return r; } if (r[f]) return r; const w = wr(r); w[f] = v; return w; };
+  for (const row of rows.slice(1)){
+    const bn = val(row, 'bname'); if (!bn){ st.skipped++; continue; }
+    let b = bBy.get(bn.toLowerCase());
+    if (!b){ b = {id:uid(), t:'b', name:bn}; created.push(b); st.nb++; }
+    for (const [k, , , t, f] of IMPF) if (t === 'b' && k !== 'bname') b = fill(b, f, val(row, k));
+    bBy.set(bn.toLowerCase(), b);
+    const un = val(row, 'uname'); if (!un) continue;
+    const key = b.id + '|' + un.toLowerCase();
+    let u = uBy.get(key);
+    if (!u){ u = {id:uid(), t:'u', bid:b.id, name:un, status:'In service'}; created.push(u); st.nu++; }
+    for (const [k, , , t, f] of IMPF){
+      if (t !== 'u' || k === 'uname') continue;
+      let v = val(row, k);
+      if (k === 'ctrl'){
+        if (!v) continue;
+        let c = cBy.get(v.toLowerCase());
+        if (!c){ c = {id:uid(), t:'c', name:v}; created.push(c); cBy.set(v.toLowerCase(), c); st.nc++; }
+        v = c.id;
+      }
+      if (k === 'nextInsp' || k === 'lastSvc'){ const d = normDate(v); if (d === null){ st.badDates++; continue; } v = d; }
+      u = fill(u, f, v);
+    }
+    uBy.set(key, u);
+  }
+  const changed = [...W.values()].filter(c => JSON.stringify(c) !== JSON.stringify(G(c.id)));
+  st.filled = changed.length;
+  return {st, created, changed};
+}
+function sheetSummary(){
+  if (S.sheet.map.bname < 0) return '<div class="banner bad">Pick the column that holds the building name.</div>';
+  const {st} = planSheet();
+  return `<div class="banner">Will add <b>${st.nb}</b> building${st.nb === 1 ? '' : 's'}, <b>${st.nu}</b> car${st.nu === 1 ? '' : 's'} and <b>${st.nc}</b> controller${st.nc === 1 ? '' : 's'}${st.filled ? `, and fill in blank details on <b>${st.filled}</b> existing record${st.filled === 1 ? '' : 's'}` : ''}.${st.skipped ? ` ${st.skipped} row${st.skipped === 1 ? '' : 's'} without a building name will be skipped.` : ''}${st.badDates ? ` ${st.badDates} date${st.badDates === 1 ? '' : 's'} could not be read and will be left blank (YYYY-MM-DD always works).` : ''}</div>`;
+}
+function sheetBoxHtml(){
+  const sh = S.sheet, hdr = sh.rows[0] || [], first = sh.rows[1] || [];
+  const opts = k => `<option value="-1">Not in this file</option>` + hdr.map((h, i) => `<option value="${i}" ${sh.map[k] === i ? 'selected' : ''}>${esc(String(h).trim() || 'Column ' + (i + 1))}</option>`).join('');
+  return `<div class="banner"><b>${esc(sh.name)}</b>: ${sh.rows.length - 1} row${sh.rows.length === 2 ? '' : 's'}. Check that each field points at the right column. The grey text is the value from the first row.</div>
+    <div class="mapgrid">${IMPF.map(([k, l]) => `<div><label for="map-${k}">${esc(l)}${k === 'bname' ? ' (required)' : ''}</label><select id="map-${k}" data-map="${k}">${opts(k)}</select><div class="muted ex">${sh.map[k] >= 0 ? esc(String(first[sh.map[k]] ?? '').trim() || '(blank)') : ''}</div></div>`).join('')}</div>
+    ${sheetSummary()}
+    <div class="btnrow"><button class="btn primary" data-act="sheet-go" ${sh.map.bname < 0 ? 'disabled' : ''}>Import</button><button class="btn" data-act="sheet-cancel">Cancel</button></div>`;
+}
+async function applySheet(){
+  if (!S.sheet || S.sheet.map.bname < 0) return;
+  toast('Importing…');
+  const {st, created, changed} = planSheet();
+  const snap = await snapshot(changed.map(c => c.id));
+  for (const r of [...created, ...changed]) await saveRec(r);
+  S.sheet = null; render(true);
+  toast(`Imported ${st.nb} buildings and ${st.nu} cars`, async () => { await removeIds(created.map(r => r.id)); await restore(snap); render(true); });
+}
+function canShareZip(){ try { return !!(navigator.share && navigator.canShare && navigator.canShare({files:[new File(['x'], 'x.zip', {type:'application/zip'})]})); } catch(e){ return false; } }
+async function buildBackup(){
+  const photos = await allPhotos();
+  const idx = photos.map(p => ({id:p.id, ref:p.ref, name:p.name || p.id, type:p.blob.type || p.type || 'application/octet-stream', file:(/^image\//.test(p.blob.type || '') ? 'photos/' : 'files/') + p.id + '.' + extFor(p)}));
+  const files = [{name:'backup.json', data:new TextEncoder().encode(JSON.stringify({app:'field-notes', build:BUILD, format:2, exported:new Date().toISOString(), rec:S.rec, photos:idx}, null, 1))}];
+  photos.forEach((p, i) => files.push({name:idx[i].file, data:p.blob}));
+  return makeZip(files);
+}
+async function markBackup(){ S.lastBackup = Date.now(); await dbPut('meta', {k:'lastBackup', v:S.lastBackup}); }
+async function exportJson(){
+  toast('Preparing backup…');
+  const blob = await buildBackup();
+  if (await saveFile('field-notes-backup_build-' + BUILD + '_' + stamp() + '.zip', blob)){ await markBackup(); render(true); }
+}
+async function shareJson(){
+  const blob = await buildBackup();
+  const f = new File([blob], 'field-notes-backup_build-' + BUILD + '_' + stamp() + '.zip', {type:'application/zip'});
+  try { if (navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:'Field Notes backup'}); await markBackup(); render(true); } else toast('Sharing files is not supported here'); }
+  catch(e){ if (e && e.name !== 'AbortError') toast('Could not share'); }
+}
+async function exportMd(){
+  toast('Preparing export…');
+  const enc = new TextEncoder(), files = [], used = new Set();
+  const safe = s => String(s || 'Untitled').replace(/[\\\/:*?"<>|#^\[\]]/g, '-').trim().slice(0, 80) || 'Untitled';
+  const fname = {};
+  const uniq = (dir, n) => { let x = n, i = 2; while (used.has(dir + '/' + x.toLowerCase())) x = n + ' (' + (i++) + ')'; used.add(dir + '/' + x.toLowerCase()); return x; };
+  T('b').sort(nat('name')).forEach(b => fname[b.id] = uniq('Buildings', safe(b.name)));
+  T('u').forEach(u => { const b = G(u.bid); fname[u.id] = uniq('Units', safe((b ? b.name + ' - ' : '') + u.name)); });
+  T('c').forEach(c => fname[c.id] = uniq('Controllers', safe(c.name)));
+  T('p').forEach(p => fname[p.id] = uniq('Procedures', safe(p.title)));
+  const lk = id => fname[id] ? '[[' + fname[id] + ']]' : '';
+  const q = s => JSON.stringify(String(s == null ? '' : s));
+  const phBlobs = await allPhotos(), fnm = {}, usedA = new Set();
+  for (const p of phBlobs){
+    let n = (p.name && p.name !== p.id) ? safe(p.name.replace(/\.[a-z0-9]{1,5}$/i, '')) + '.' + extFor(p) : p.id + '.' + extOf(p.blob);
+    while (usedA.has(n.toLowerCase())) n = p.id.slice(-4) + ' ' + n;
+    usedA.add(n.toLowerCase()); fnm[p.id] = n;
+  }
+  const attMd = r => (r.att && r.att.length) ? '\n## Photos and documents\n' + r.att.map(a => '- ' + ((a.kind === 'img' || /pdf/.test(a.type || '')) ? '!' : '') + '[[' + (fnm[a.id] || a.name) + ']]').join('\n') + '\n' : '';
+  const entryMd = e => {
+    const box = (e.k === 'call' || e.k === 'part') ? (e.done ? '- [x] ' : '- [ ] ') : '- ';
+    let s = box + ymd(e.at) + ' ' + hm(e.at) + ' **' + KINDS[e.k].l + '**' + (e.code ? ' `' + e.code + '`' : '') + (e.text ? ': ' + e.text.replace(/\n/g, '\n  ') : '');
+    (e.ph || []).forEach(p => { s += '\n  ![[' + (fnm[p] || p + '.jpg') + ']]'; });
+    (e.att || []).forEach(a => { s += '\n  ' + (/pdf/.test(a.type || '') ? '!' : '') + '[[' + (fnm[a.id] || a.name) + ']]'; });
+    return s;
+  };
+  const logOf = id => { const es = entriesOf(id); return es.length ? '\n## Log\n' + es.map(entryMd).join('\n') + '\n' : ''; };
+  const sec = (h, t) => t && String(t).trim() ? '\n## ' + h + '\n' + t + '\n' : '';
+  const add = (dir, name, text) => files.push({name:(dir === '.' ? '' : dir + '/') + name + '.md', data:enc.encode(text)});
+  const head = (type, extra) => '---\ntype: ' + type + '\napp_build: ' + q(BUILD) + '\n' + extra + 'tags: [' + type + ']\n---\n';
+  T('b').forEach(b => {
+    const us = T('u').filter(u => u.bid === b.id).sort(nat('name'));
+    add('Buildings', fname[b.id], head('building', 'address: ' + q(b.addr) + '\nsite_contact: ' + q(b.contact) + '\n') + '\n# ' + b.name + '\n'
+      + sec('Access', b.access) + sec('Machine room', b.room) + sec('Notes', b.notes) + attMd(b)
+      + (us.length ? '\n## Units\n' + us.map(u => '- ' + lk(u.id)).join('\n') + '\n' : '') + logOf(b.id));
+  });
+  T('u').forEach(u => {
+    const b = G(u.bid);
+    add('Units', fname[u.id], head('unit', 'building: ' + q(b ? lk(b.id) : '') + '\ncontroller: ' + q(u.cid ? lk(u.cid) : '') + '\nstatus: ' + q(u.status) + '\ndrive: ' + q(u.drive) + '\ndoor_operator: ' + q(u.door) + '\nmachine: ' + q(u.machine) + '\ndevice_no: ' + q(u.dev) + '\nserial: ' + q(u.serial) + '\ncapacity: ' + q(u.cap) + '\nspeed: ' + q(u.speed) + '\nfloors_served: ' + q(u.floors) + '\nlast_service: ' + q(u.lastSvc) + '\nnext_inspection_due: ' + q(u.nextInsp) + '\n') + '\n# ' + (b ? b.name + ' - ' : '') + u.name + '\n'
+      + sec('Settings on this unit', u.settings) + sec('Notes', u.notes) + attMd(u) + logOf(u.id));
+  });
+  T('c').forEach(c => {
+    const us = T('u').filter(u => u.cid === c.id).sort(nat('name'));
+    const ps = T('p').filter(p => (p.cids || []).includes(c.id));
+    const fl = String(c.faults || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => '- ' + l).join('\n');
+    add('Controllers', fname[c.id], head('controller', '') + '\n# ' + c.name + '\n' + sec('Notes', c.notes) + attMd(c) + sec('Fault codes', fl)
+      + sec('Parameters', c.params && '```\n' + c.params + '\n```') + sec('DIP switches and jumpers', c.dip && '```\n' + c.dip + '\n```')
+      + (ps.length ? '\n## Procedures\n' + ps.map(p => '- ' + lk(p.id)).join('\n') + '\n' : '')
+      + (us.length ? '\n## Units\n' + us.map(u => '- ' + lk(u.id)).join('\n') + '\n' : '') + logOf(c.id));
+  });
+  T('p').forEach(p => {
+    const steps = String(p.steps || '').split('\n').map(s => s.trim()).filter(Boolean).map((s, i) => (i + 1) + '. ' + s).join('\n');
+    add('Procedures', fname[p.id], head('procedure', 'category: ' + q(p.cat) + '\napplies_to: [' + (p.cids || []).filter(id => fname[id]).map(id => q(lk(id))).join(', ') + ']\n') + '\n# ' + p.title + '\n' + sec('Steps', steps) + sec('Notes', p.notes) + attMd(p) + logOf(p.id));
+  });
+  const inbox = S.rec.filter(e => e.t === 'e' && !G(e.par)).sort((a, b) => b.at - a.at);
+  add('.', 'Inbox', head('inbox', '') + '\n# Inbox\n' + (inbox.length ? '\n' + inbox.map(entryMd).join('\n') + '\n' : '\nEmpty.\n'));
+  add('.', 'README', '# Field Notes export\n\nBuild ' + BUILD + ' · exported ' + ymd(Date.now()) + ' ' + hm(Date.now()) + '\n\nUnzip into an Obsidian vault. Buildings link to units, units link to controllers, controllers link to procedures. Photos are in Attachments.\n');
+  for (const p of phBlobs) files.push({name:'Attachments/' + fnm[p.id], data:p.blob});
+  await saveFile('field-notes-obsidian_build-' + BUILD + '_' + stamp() + '.zip', await makeZip(files));
+}
+
+/* ---------- import / sample / wipe ---------- */
+async function wipe(){
+  if (!S.mem){ try { await IDB.clear('rec'); await IDB.clear('photo'); } catch(e){} }
+  MEMPH.clear(); PURL.forEach(u => URL.revokeObjectURL(u)); PURL.clear(); S.rec = []; S.pend = []; S.steps = {}; reindex(); TURL.clear();
+}
+async function readZip(file){
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip file');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+  const out = {}, dec = new TextDecoder();
+  for (let i = 0; i < n; i++){
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('the zip file is damaged');
+    const method = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = dec.decode(buf.subarray(p + 46, p + 46 + nl));
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    out[name] = {method, data:buf.subarray(start, start + csz)};
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function unzipEntry(en){
+  if (en.method === 0) return new Blob([en.data]);
+  if (en.method === 8 && window.DecompressionStream) return new Response(new Blob([en.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+  throw new Error('the zip uses a compression this phone cannot read');
+}
+async function readImport(file){
+  const box = $('#imp-sum');
+  try {
+    box.innerHTML = '<p class="muted">Reading the backup…</p>';
+    let d;
+    if (/\.zip$/i.test(file.name) || /zip/.test(file.type)){
+      const z = await readZip(file);
+      if (!z['backup.json']) throw new Error('there is no backup.json inside. The Obsidian export cannot be restored; use the full backup .zip');
+      d = JSON.parse(await (await unzipEntry(z['backup.json'])).text());
+      for (const p of (d.photos || [])){ const en = z[p.file]; p.blob = en ? new Blob([await unzipEntry(en)], {type:p.type}) : null; }
+    } else {
+      d = JSON.parse(await file.text());
+      for (const p of (d.photos || [])) p.blob = p.b64 ? fromB64(p.b64, p.type) : null;
+    }
+    if (d.app !== 'field-notes' || !Array.isArray(d.rec)) throw new Error('this is not a Field Notes backup');
+    d.rec = d.rec.filter(r => r && typeof r.id === 'string' && 'bucpe'.includes(r.t) && r.t.length === 1);
+    d.photos = (d.photos || []).filter(p => p.blob);
+    S.imp = d;
+    const c = t => d.rec.filter(r => r.t === t).length;
+    box.innerHTML = `<div class="banner"><b>Backup from ${esc(fmt(d.exported))}</b> (build ${esc(d.build)})<br>${c('b')} buildings, ${c('u')} units, ${c('c')} controllers, ${c('p')} procedures, ${c('e')} log entries, ${d.photos.length} photos.</div>
+      <div class="btnrow" style="margin-top:8px"><button class="btn primary" data-act="imp-merge">Merge into this phone</button><button class="btn danger" data-act="imp-replace">Replace everything</button></div>
+      <p class="muted">Merge keeps what is here and takes the newer copy of anything in both. Replace saves a safety copy of this phone first, then erases it and restores the backup.</p>`;
+  } catch(e){ S.imp = null; box.innerHTML = `<div class="banner bad">That file could not be read: ${esc(e.message || e)}</div>`; }
+}
+async function applyImport(mode){
+  const d = S.imp; if (!d) return;
+  if (mode === 'replace' && realCount() > 0){
+    toast('Saving a safety copy of this phone first…');
+    const ok = await saveFile('field-notes-before-restore_build-' + BUILD + '_' + stamp() + '.zip', await buildBackup());
+    if (!ok){ toast('Restore cancelled. The safety copy was not saved.'); return; }
+    await markBackup();
+  }
+  if (mode === 'replace') await wipe();
+  for (const r of d.rec){ const cur = G(r.id); if (!cur || (r.upd || 0) > (cur.upd || 0)){ const i = S.rec.findIndex(x => x.id === r.id); if (i >= 0) S.rec[i] = r; else S.rec.push(r); await dbPut('rec', r); } }
+  reindex();
+  for (const p of d.photos){ if (!(await photoRec(p.id))) await dbPut('photo', {id:p.id, ref:p.ref, name:p.name || p.id, blob:p.blob}); }
+  S.imp = null; toast('Restored ' + d.rec.length + ' records and ' + d.photos.length + ' photos'); render();
+}
+async function loadSample(){
+  const now = Date.now(), H = 36e5;
+  const c = {id:uid(), t:'c', ex:1, name:'Example Microprocessor MP-2', notes:'Example data. Hold the SET key 3 s to enter the menu. Inspection switch is on the controller door.', faults:'F12 - door zone sensor - check magnet gap and cable\nF21 - door lock contact - clean contacts, check gib\nF33 - overspeed - check governor and encoder', params:'P04 door dwell time - 5 s\nP11 leveling speed - 0.04 m/s', dip:'SW1-1 ON = independent service\nSW1-2 OFF = fire recall normal'};
+  const p = {id:uid(), t:'p', ex:1, title:'Example: door zone sensor check', cat:'Testing', cids:[c.id], steps:'Put the car on inspection and confirm hoistway is clear\nCheck sensor mounting and cable\nMeasure magnet gap against the manual\nRun on inspection and watch the zone input\nRestore to normal and run two test trips', notes:'Example data. Replace with the steps from your own manuals and company procedures.'};
+  const b = {id:uid(), t:'b', ex:1, name:'Example: Lakeside Plaza', addr:'100 Lakeshore Rd, Hamilton ON', contact:'Building super, 905-555-0100', access:'Check in at the front desk. Machine room key is in the lockbox, code on the work order.', room:'Roof level, east stairwell, ladder up to the door.', notes:'Fire alarm recall tested monthly. Tenants prefer visits before 9 am.'};
+  const u1 = {id:uid(), t:'u', ex:1, bid:b.id, name:'Car 1', cid:c.id, drive:'Example VFD 200', door:'Example door operator', machine:'Geared traction', status:'In service', settings:'P04 changed to 7 s at customer request', notes:'', dev:'EXAMPLE-0001', cap:'1588 kg', speed:'1.0 m/s', floors:'1-8', lastSvc:ymd(now - 864e5), nextInsp:ymd(now + 20 * 864e5)};
+  const u2 = {id:uid(), t:'u', ex:1, bid:b.id, name:'Car 2', cid:c.id, drive:'Example VFD 200', door:'Example door operator', machine:'Geared traction', status:'In service', settings:'', notes:'Rear door seldom used', dev:'EXAMPLE-0002', nextInsp:ymd(now - 3 * 864e5)};
+  const es = [
+    {id:uid(), t:'e', ex:1, k:'fault', code:'F12', text:'Car 1 stopping short at 4. Door zone sensor cable chafed at the crosshead. Re-routed and taped. Retest tomorrow.', par:u1.id, at:now - 26 * H, done:false, ph:[]},
+    {id:uid(), t:'e', ex:1, k:'part', code:'', text:'Door zone sensor, qty 1, for Car 1 spare.', par:u1.id, at:now - 25 * H, done:false, ph:[]},
+    {id:uid(), t:'e', ex:1, k:'call', code:'', text:'Return Thursday to retest Car 1 leveling after the cable fix.', par:b.id, at:now - 24 * H, done:false, ph:[]},
+    {id:uid(), t:'e', ex:1, k:'note', code:'', text:'Example inbox note: unlabeled terminal block behind the controller in Car 2 machine room. Photograph and file it later.', par:'', at:now - 2 * H, done:false, ph:[]}
+  ];
+  for (const r of [c, p, b, u1, u2, ...es]) await saveRec(r);
+  toast('Example data loaded'); render(true);
+}
+async function rmSample(){ await removeIds(S.rec.filter(r => r.ex).map(r => r.id)); toast('Example data removed'); render(true); }
+
+/* ---------- events ---------- */
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act;
+  if (a === 'undo'){ const f = S.undo; S.undo = null; $('#toast').hidden = true; if (f){ await f(); toast('Undone'); } return; }
+  if (a === 'pick'){ S.attach = el.dataset.id; const s = $('#e-att'); if (s) s.value = S.attach; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c === el))); updFaultHint(); return; }
+  if (a === 'reload'){ location.reload(); return; }
+  if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
+  if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
+  if (a === 'sheet-go') return applySheet();
+  if (a === 'more'){ const k = el.dataset.k, st = +el.dataset.s; S.more[k] = shown(k, st) + st; render(true); return; }
+  if (a === 'att-open'){ const id = el.dataset.id, r = attOwner(id), at = r && r.att.find(x => x.id === id), pr = await photoRec(id); if (!at || !pr){ toast('That file is not on this phone'); return; } await saveFile(attFileName(at), pr.blob); return; }
+  if (a === 'att-share'){ if (!S.shareFile) return; try { await navigator.share({files:[S.shareFile], title:S.shareFile.name}); } catch(e){ if (e && e.name !== 'AbortError') toast('Could not share this file'); } return; }
+  if (a === 'att-rename'){ const id = el.dataset.id, r = attOwner(id), nm = $('#att-name').value.trim(); if (!r || !nm){ toast('Type a name first'); return; } r.att.find(x => x.id === id).name = nm; await saveRec(r); const pr = await photoRec(id); if (pr){ pr.name = nm; await dbPut('photo', pr); } toast('Renamed'); render(true); return; }
+  if (a === 'att-del'){
+    const id = el.dataset.id, r = attOwner(id); if (!r) return;
+    const i = r.att.findIndex(x => x.id === id), meta = r.att[i], pr = await photoRec(id);
+    r.att.splice(i, 1); await saveRec(r); await dbDel('photo', id); PURL.delete(id); TURL.delete(id);
+    location.hash = ownerHref(r);
+    toast('Removed', async () => { if (pr) await dbPut('photo', pr); const r2 = G(r.id); if (r2){ (r2.att = r2.att || []).splice(i, 0, meta); await saveRec(r2); render(true); } });
+    return;
+  }
+  if (a === 'lb'){ const im = ev.target.closest('img'), pid = im.dataset.th || im.dataset.ph; $('#lb').hidden = false; $('#lb-img').src = im.src; if (pid){ const u = await photoURL(pid); if (u) $('#lb-img').src = u; } return; }
+  if (a === 'lb-close'){ $('#lb').hidden = true; $('#lb-img').removeAttribute('src'); return; }
+  if (a === 'kind'){ S.kind = el.dataset.k; try { localStorage.setItem('fn-kind', S.kind); } catch(e){} document.querySelectorAll('#ef [data-act=kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === S.kind))); $('#e-text').placeholder = KINDS[S.kind].ph; $('#e-code-wrap').hidden = S.kind !== 'fault'; return; }
+  if (a === 'ee-kind'){ document.querySelectorAll('#ee [data-act=ee-kind]').forEach(b => b.setAttribute('aria-pressed', String(b === el))); return; }
+  if (a === 'save-entry') return saveEntry(el.dataset.par);
+  if (a === 'pend-rm'){ const x = S.pend.splice(+el.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); $('#e-pend').innerHTML = pendHtml(); return; }
+  if (a === 'toggle'){ const e = G(el.dataset.id); if (e){ e.done = !e.done; await saveRec(e); render(true); if (e.done) toast(e.k === 'part' ? 'Marked received' : 'Marked done', async () => { const x = G(e.id); if (x){ x.done = false; await saveRec(x); render(true); } }); } return; }
+  if (a === 'lib'){ S.lib = el.dataset.k; location.hash = S.lib === 'p' ? '#lib-p' : '#lib-c'; return; }
+  if (a === 'show-done'){ S.showDone = el.dataset.v === '1'; render(true); return; }
+  if (a === 'step'){ const st = S.steps[el.dataset.p] || (S.steps[el.dataset.p] = {}); st[el.dataset.i] = el.checked; el.closest('li').classList.toggle('done', el.checked); return; }
+  if (a === 'steps-reset'){ S.steps[el.dataset.p] = {}; render(true); return; }
+  if (a === 'save-form') return saveForm();
+  if (a === 'ee-save') return saveEntryEdit();
+  if (a === 'ee-ph-rm'){ const e = G($('#ee').dataset.id); e.ph = e.ph.filter(x => x !== el.dataset.p); await dbDel('photo', el.dataset.p); PURL.delete(el.dataset.p); TURL.delete(el.dataset.p); await saveRec(e); const box = $('#ee-files'); box.innerHTML = eeFilesHtml(e); hydrate(box); return; }
+  if (a === 'del-ask'){ $('#del-box').hidden = false; el.hidden = true; return; }
+  if (a === 'del-cancel'){ $('#del-box').hidden = true; document.querySelector('[data-act=del-ask]').hidden = false; return; }
+  if (a === 'del-do'){ const r = G(el.dataset.id); const back = r ? (r.t === 'e' ? (G(r.par) ? hrefOf(G(r.par)) : '#cap') : r.t === 'u' ? '#b-' + r.bid : r.t === 'b' ? '#sites' : r.t === 'c' ? '#lib-c' : '#lib-p') : '#sites'; const snap = await delRec(el.dataset.id); location.hash = back; if (snap) toast('Deleted', async () => { await restore(snap); render(true); }); return; }
+  if (a === 'export-json') return exportJson();
+  if (a === 'export-md') return exportMd();
+  if (a === 'share') return shareJson();
+  if (a === 'imp-merge') return applyImport('merge');
+  if (a === 'imp-replace') return applyImport('replace');
+  if (a === 'sample') return loadSample();
+  if (a === 'rm-sample') return rmSample();
+  if (a === 'clear-ask'){ $('#clear-box').hidden = false; el.hidden = true; return; }
+  if (a === 'clear-cancel'){ $('#clear-box').hidden = true; document.querySelector('[data-act=clear-ask]').hidden = false; return; }
+  if (a === 'clear-do'){ await wipe(); toast('Everything erased'); render(); return; }
+  if (a === 'install'){ if (S.installEv){ S.installEv.prompt(); S.installEv = null; render(true); } return; }
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'e-cam' || t.id === 'e-gal'){ addFiles([...t.files]); t.value = ''; }
+  if (t.id === 'e-doc'){ addFiles([...t.files], true); t.value = ''; }
+  if (t.dataset && t.dataset.eadd){ addToEntry(t.dataset.eadd, [...t.files], !!t.dataset.doc); t.value = ''; }
+  if (t.id === 'imp-file' && t.files[0]) readImport(t.files[0]);
+  if (t.id === 'sheet-file' && t.files[0]){ readSheet(t.files[0]); t.value = ''; }
+  if (t.dataset && t.dataset.map && S.sheet){ S.sheet.map[t.dataset.map] = +t.value; $('#sheet-box').innerHTML = sheetBoxHtml(); }
+  if (t.dataset && t.dataset.att){ addAtt(t.dataset.att, [...t.files]); t.value = ''; }
+  if (t.id === 'ee-att' && $('#ee-fhint')) $('#ee-fhint').innerHTML = faultHint(t.value, $('#ee-code').value);
+  if (t.id === 'e-att'){ updFaultHint(); S.attach = t.value; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === t.value))); }
+});
+document.addEventListener('input', ev => {
+  const t = ev.target;
+  const filt = (listSel, val) => { const v = val.trim().toLowerCase(); document.querySelectorAll(listSel + ' > *').forEach(n => n.hidden = !!v && !(n.dataset.t || '').includes(v)); };
+  if (t.id === 'e-text') S.draft = t.value;
+  if (t.id === 'e-code') updFaultHint();
+  if (t.id === 'ee-code'){ $('#ee-fhint').innerHTML = faultHint($('#ee-att').value, t.value); }
+  if (t.id === 'q'){ S.q = t.value; $('#qres').innerHTML = searchHtml(); }
+  if (t.id === 'lib-q') filt('#lib-list', t.value);
+  if (t.id === 'fault-q') filt('#fault-list', t.value);
+});
+$('#lb').addEventListener('click', () => { $('#lb').hidden = true; });
+window.addEventListener('hashchange', () => render());
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEv = e; });
+
+async function saveForm(){
+  const box = $('#rf'), type = box.dataset.type, id = box.dataset.id, isNew = box.dataset.new === '1';
+  const base = isNew ? {id, t:type} : JSON.parse(JSON.stringify(G(id)));
+  if (isNew && type === 'u'){ base.bid = location.hash.split('-')[2]; }
+  for (const f of SCHEMA[type].fields){
+    if (f.sel === 'multi') base.cids = [...document.querySelectorAll('input[name=f-cids]:checked')].map(i => i.value);
+    else base[f.k] = $('#f-' + f.k).value.trim();
+    if (f.req && !base[f.k]){ toast(f.l + ' is required'); $('#f-' + f.k).focus(); return; }
+  }
+  await saveRec(base); toast('Saved'); location.hash = hrefOf(base);
+}
+async function saveEntryEdit(){
+  const box = $('#ee'), e = G(box.dataset.id); if (!e) return;
+  e.k = [...document.querySelectorAll('#ee [data-act=ee-kind]')].find(b => b.getAttribute('aria-pressed') === 'true').dataset.k;
+  e.text = $('#ee-text').value.trim(); e.code = $('#ee-code').value.trim(); e.par = $('#ee-att').value;
+  const at = new Date($('#ee-at').value).getTime(); if (!isNaN(at)) e.at = at;
+  await saveRec(e); toast('Saved'); location.hash = G(e.par) ? hrefOf(G(e.par)) : '#cap';
+}
+
+/* ---------- start ---------- */
+(async function start(){
+  try { await IDB.open(); S.rec = await IDB.all('rec'); reindex(); const m = await IDB.get('meta', 'lastBackup'); S.lastBackup = m ? m.v : 0; const rc = await IDB.get('meta', 'recent'); S.recent = rc ? rc.v : []; }
+  catch(e){ S.mem = true; }
+  try { if (navigator.storage && navigator.storage.persist){ S.persisted = await navigator.storage.persisted(); if (!S.persisted) S.persisted = await navigator.storage.persist(); } } catch(e){}
+  try { const k = localStorage.getItem('fn-kind'); if (k && KINDS[k]) S.kind = k; } catch(e){}
+  try {
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+      S.hadCtl = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (S.hadCtl && !S.updateReady){ S.updateReady = true; render(true); } });
+      navigator.serviceWorker.register('sw.js').then(reg => { S.sw = true; reg.update().catch(() => {}); if (location.hash === '#data') render(true); }).catch(() => {});
+    }
+  } catch(e){}
+  render();
+})();
+})();
+</script>
+
+</body>
+</html>

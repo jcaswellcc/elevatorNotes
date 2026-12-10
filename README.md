@@ -1,0 +1,64 @@
+# Field Notes
+
+**Build 004.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+
+It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
+
+This repository contains only the app itself. Your notes are never stored here. They live in your phone's browser storage, and leave the phone only when you export a backup.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `index.html` | The whole app |
+| `manifest.webmanifest` | Lets Android install it like a normal app |
+| `sw.js` | Keeps a copy on the phone so it opens with no signal |
+| `icon-192.png`, `icon-512.png` | App icons |
+| `.nojekyll` | Tells GitHub Pages to serve the files as they are |
+| `docs/obsidian-templates/` | The original Obsidian templates (build 001), kept for reference |
+
+## Hosting on GitHub Pages
+
+1. Settings > Pages > Build and deployment > Source: **Deploy from a branch**.
+2. Branch: **main**, folder **/ (root)**, then Save.
+3. After a minute or two the app is at `https://jcaswellcc.github.io/elevatorNotes/`.
+
+On a free GitHub plan, Pages only works on a **public** repository. Making this repository public exposes the app's code, but none of your notes, because they are never stored here.
+
+## Installing on Android
+
+1. Open the Pages address in Chrome on the phone while you have signal.
+2. Chrome menu (three dots) > **Install app** (or Add to Home screen).
+3. Open it once from the home screen. Then turn on airplane mode and open it again, to confirm it works with no signal.
+4. Use only the installed copy. A copy opened anywhere else keeps its own separate notes.
+
+## Check on your phone before entering real notes
+
+- [ ] Take photo opens the camera, and the photo shows on the entry
+- [ ] On a car, Add document attaches a PDF, and Open shows it
+- [ ] Importing a copy of your building list gives the right buildings and cars
+- [ ] Backup > Export full backup saves a .zip to Downloads
+- [ ] That .zip can be uploaded from Files to Google Drive
+- [ ] Backup > Choose a backup file reads that .zip back (choose Merge)
+
+## Backing up
+
+In the app's **Backup** tab:
+
+- **Export full backup (.zip)** saves everything, including photos and documents. This is the file you restore from.
+- **Export for Obsidian (.zip)** saves Markdown notes with links, to read on a computer. It can't be restored into the app.
+
+The app reminds you when your last backup is more than a week old. "Replace everything" on restore saves a safety copy of the phone first.
+
+## Updating to a new build
+
+Commit the new files over the old ones. The next time the installed app opens with signal, it shows "A new version is ready", with a button to reload. Your notes are kept.
+
+## Build history
+
+| Build | Changes |
+|---|---|
+| 004 | **Speed:** about 0.7 s to open with three years of notes (was about 10 s); long lists show in pages; stored photo previews. **Entries:** photos and documents can be added after saving. **New:** fault code lookup; import buildings and cars from .xlsx or .csv |
+| 003 | Photos and documents on buildings, cars, controllers and procedures |
+| 002 | **Backup and restore:** zip backup; safer restore. **Cars:** TSSA device number and inspection due dates; recent cars on Capture. **Editing:** earlier entry times; undo; tap to call. **App:** update notice |
+| 001 | First version: buildings, cars, controllers, procedures, entries with photos, search, JSON and Obsidian export |

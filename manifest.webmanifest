@@ -1,0 +1,25 @@
+{
+  "name": "Field Notes",
+  "short_name": "Field Notes",
+  "description": "Offline building, unit and controller notes for elevator service. Build 004.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#11161b",
+  "theme_color": "#11161b",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
