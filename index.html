@@ -166,7 +166,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '005';
+const BUILD = '006';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -326,6 +326,8 @@ const moreBtn = (k, total, step) => { const n = shown(k, step); return total > n
 const more = (k, items, fn, step = 25) => items.slice(0, shown(k, step)).map(fn).join('') + moreBtn(k, items.length, step);
 // Document types listed so Android opens its file browser, not the camera options.
 const DOC_ACCEPT = 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,application/vnd.ms-excel,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,application/vnd.ms-powerpoint,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx,text/plain,.txt,text/csv,.csv,application/rtf,.rtf,application/zip,.zip';
+// Blank or N/A counts as no building name; the address is used instead.
+const isNA = v => /^\s*(n\/?a|none|-+)?\s*$/i.test(String(v || ''));
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const chev = '<span class="chev" aria-hidden="true">›</span>';
 const empty = (msg, btns='') => `<div class="empty"><div>${msg}</div>${btns}</div>`;
@@ -597,6 +599,7 @@ function fieldHtml(f, r){
   }
   if (f.d) return `<div><label for="${id}">${f.l}</label><input id="${id}" type="date" value="${esc(v)}"></div>`;
   if (f.a) return `<div><label for="${id}">${f.l}</label><textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
+  if (f.k === 'addr' && r.t === 'b') return `<div><label for="${id}">${f.l}</label><input id="${id}" type="text" value="${esc(v)}" autocomplete="off"><button type="button" class="btn block" data-act="addr-to-name" style="margin-top:8px">Copy to building name</button></div>`;
   return `<div><label for="${id}">${f.l}${f.req ? ' (required)' : ''}</label><input id="${id}" type="text" value="${esc(v)}" placeholder="${esc(f.ph || '')}" autocomplete="off"></div>`;
 }
 function vForm(type, r, isNew){
@@ -1039,7 +1042,7 @@ function planSheet(){
   const isNew = r => created.includes(r);
   const fill = (r, f, v) => { if (!v) return r; if (isNew(r)){ r[f] = v; return r; } if (r[f]) return r; const w = wr(r); w[f] = v; return w; };
   for (const row of rows.slice(1)){
-    const bn = val(row, 'bname'); if (!bn){ st.skipped++; continue; }
+    let bn = val(row, 'bname'); if (isNA(bn)) bn = val(row, 'addr'); if (!bn){ st.skipped++; continue; }
     let b = bBy.get(bn.toLowerCase());
     if (!b){ b = {id:uid(), t:'b', name:bn}; created.push(b); st.nb++; }
     for (const [k, , , t, f] of IMPF) if (t === 'b' && k !== 'bname') b = fill(b, f, val(row, k));
@@ -1067,20 +1070,20 @@ function planSheet(){
   return {st, created, changed};
 }
 function sheetSummary(){
-  if (S.sheet.map.bname < 0) return '<div class="banner bad">Pick the column that holds the building name.</div>';
+  if (S.sheet.map.bname < 0 && S.sheet.map.addr < 0) return '<div class="banner bad">Pick the column that holds the building name or the address.</div>';
   const {st} = planSheet();
-  return `<div class="banner">Will add <b>${st.nb}</b> building${st.nb === 1 ? '' : 's'}, <b>${st.nu}</b> car${st.nu === 1 ? '' : 's'} and <b>${st.nc}</b> controller${st.nc === 1 ? '' : 's'}${st.filled ? `, and fill in blank details on <b>${st.filled}</b> existing record${st.filled === 1 ? '' : 's'}` : ''}.${st.skipped ? ` ${st.skipped} row${st.skipped === 1 ? '' : 's'} without a building name will be skipped.` : ''}${st.badDates ? ` ${st.badDates} date${st.badDates === 1 ? '' : 's'} could not be read and will be left blank (YYYY-MM-DD always works).` : ''}</div>`;
+  return `<div class="banner">Will add <b>${st.nb}</b> building${st.nb === 1 ? '' : 's'}, <b>${st.nu}</b> car${st.nu === 1 ? '' : 's'} and <b>${st.nc}</b> controller${st.nc === 1 ? '' : 's'}${st.filled ? `, and fill in blank details on <b>${st.filled}</b> existing record${st.filled === 1 ? '' : 's'}` : ''}.${st.skipped ? ` ${st.skipped} row${st.skipped === 1 ? '' : 's'} without a building name or address will be skipped.` : ''}${st.badDates ? ` ${st.badDates} date${st.badDates === 1 ? '' : 's'} could not be read and will be left blank (YYYY-MM-DD always works).` : ''}</div>`;
 }
 function sheetBoxHtml(){
   const sh = S.sheet, hdr = sh.rows[0] || [], first = sh.rows[1] || [];
   const opts = k => `<option value="-1">Not in this file</option>` + hdr.map((h, i) => `<option value="${i}" ${sh.map[k] === i ? 'selected' : ''}>${esc(String(h).trim() || 'Column ' + (i + 1))}</option>`).join('');
   return `<div class="banner"><b>${esc(sh.name)}</b>: ${sh.rows.length - 1} row${sh.rows.length === 2 ? '' : 's'}. Check that each field points at the right column. The grey text is the value from the first row.</div>
-    <div class="mapgrid">${IMPF.map(([k, l]) => `<div><label for="map-${k}">${esc(l)}${k === 'bname' ? ' (required)' : ''}</label><select id="map-${k}" data-map="${k}">${opts(k)}</select><div class="muted ex">${sh.map[k] >= 0 ? esc(String(first[sh.map[k]] ?? '').trim() || '(blank)') : ''}</div></div>`).join('')}</div>
+    <div class="mapgrid">${IMPF.map(([k, l]) => `<div><label for="map-${k}">${esc(l)}${k === 'bname' ? ' (or use the address)' : ''}</label><select id="map-${k}" data-map="${k}">${opts(k)}</select><div class="muted ex">${sh.map[k] >= 0 ? esc(String(first[sh.map[k]] ?? '').trim() || '(blank)') : ''}</div></div>`).join('')}</div>
     ${sheetSummary()}
-    <div class="btnrow"><button class="btn primary" data-act="sheet-go" ${sh.map.bname < 0 ? 'disabled' : ''}>Import</button><button class="btn" data-act="sheet-cancel">Cancel</button></div>`;
+    <div class="btnrow"><button class="btn primary" data-act="sheet-go" ${sh.map.bname < 0 && sh.map.addr < 0 ? 'disabled' : ''}>Import</button><button class="btn" data-act="sheet-cancel">Cancel</button></div>`;
 }
 async function applySheet(){
-  if (!S.sheet || S.sheet.map.bname < 0) return;
+  if (!S.sheet || (S.sheet.map.bname < 0 && S.sheet.map.addr < 0)) return;
   toast('Importing…');
   const {st, created, changed} = planSheet();
   const snap = await snapshot(changed.map(c => c.id));
@@ -1258,6 +1261,7 @@ document.addEventListener('click', async ev => {
   if (a === 'undo'){ const f = S.undo; S.undo = null; $('#toast').hidden = true; if (f){ await f(); toast('Undone'); } return; }
   if (a === 'pick'){ S.attach = el.dataset.id; const s = $('#e-att'); if (s) s.value = S.attach; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c === el))); updFaultHint(); return; }
   if (a === 'reload'){ location.reload(); return; }
+  if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = ad; toast('Copied to building name'); return; }
   if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
   if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
   if (a === 'sheet-go') return applySheet();
@@ -1330,6 +1334,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.inst
 
 async function saveForm(){
   const box = $('#rf'), type = box.dataset.type, id = box.dataset.id, isNew = box.dataset.new === '1';
+  if (type === 'b'){ const nm = $('#f-name'), ad = $('#f-addr'); if (isNA(nm.value) && ad.value.trim()) nm.value = ad.value.trim(); }
   const base = isNew ? {id, t:type} : JSON.parse(JSON.stringify(G(id)));
   if (isNew && type === 'u'){ base.bid = location.hash.split('-')[2]; }
   for (const f of SCHEMA[type].fields){
