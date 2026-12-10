@@ -73,6 +73,18 @@ h2.sec{margin:14px 0 0;font:700 12px var(--sans);text-transform:uppercase;letter
 .btnrow>*{flex:1 1 140px}
 label.lbl,.form label{font:600 13px var(--sans);color:var(--muted);display:block;margin-bottom:4px}
 label.btn{display:inline-flex;margin:0;color:var(--fg);font:600 16px var(--sans)}
+.pick{display:grid;gap:8px}
+.pick-cur{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 6px 6px 12px;border-radius:8px;background:var(--surface2);font-weight:600;overflow-wrap:anywhere}
+.pick-cur .pc-t{flex:1;min-width:0}
+.pick-x{width:36px;height:36px;border-radius:50%;border:0;background:var(--surface);color:var(--fg);font:700 18px var(--sans);cursor:pointer;flex:none}
+.pick-list{display:grid;gap:6px;max-height:min(60vh,440px);overflow-y:auto;padding:2px}
+.pick-opt{display:flex;align-items:center;gap:10px;text-align:left;min-height:52px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:15px var(--sans);cursor:pointer;width:100%}
+.po-main{flex:1;min-width:0;display:grid}
+.po-t{font-weight:600;overflow-wrap:anywhere}
+.po-s{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.po-d{font:600 13px var(--mono);color:var(--muted);white-space:nowrap}
+.po-h{font:700 12px var(--sans);text-transform:uppercase;letter-spacing:.07em;color:var(--muted);padding:6px 2px 0}
+.po-n{font-size:14px;color:var(--muted);padding:4px 2px}
 input[type=text],input[type=search],input[type=date],input[type=datetime-local],textarea,select{width:100%;min-height:48px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:16px var(--sans)}
 textarea{resize:vertical;min-height:96px}
 .disp{display:inline-block;font:600 14px var(--mono);letter-spacing:.08em;text-transform:uppercase;background:var(--disp-bg);color:var(--disp-fg);padding:4px 8px;border-radius:3px;box-shadow:inset 0 0 0 1px #2a2f35;text-shadow:0 0 6px rgba(255,181,61,.35);white-space:nowrap}
@@ -166,7 +178,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '007';
+const BUILD = '008';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -184,7 +196,7 @@ const hm  = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d
 const fmt = t => new Date(t).toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
 const nat = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), undefined, {numeric:true, sensitivity:'base'});
 
-const S = { more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
+const S = { siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
 const MEMPH = new Map();
 const PURL = new Map();
 
@@ -328,6 +340,83 @@ const more = (k, items, fn, step = 25) => items.slice(0, shown(k, step)).map(fn)
 const DOC_ACCEPT = 'application/pdf,.pdf,application/msword,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,application/vnd.ms-excel,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx,application/vnd.ms-powerpoint,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,.pptx,text/plain,.txt,text/csv,.csv,application/rtf,.rtf,application/zip,.zip';
 // Blank or N/A counts as no building name; the address is used instead.
 const isNA = v => /^\s*(n\/?a|none|-+)?\s*$/i.test(String(v || ''));
+/* GPS and the type-to-search building picker */
+let POS = null;
+function getPos(fresh){
+  return new Promise(res => {
+    if (!fresh && POS && Date.now() - POS.t < 120000) return res(POS);
+    if (!navigator.geolocation) return res(null);
+    try {
+      navigator.geolocation.getCurrentPosition(p => { POS = {lat:p.coords.latitude, lng:p.coords.longitude, acc:Math.round(p.coords.accuracy), t:Date.now()}; res(POS); },
+        () => res(null), {enableHighAccuracy:true, timeout:12000, maximumAge: fresh ? 0 : 60000});
+    } catch(e){ res(null); }
+  });
+}
+const bLoc = b => { if (!b) return null; const la = parseFloat(b.lat), ln = parseFloat(b.lng); return isFinite(la) && isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 ? {lat:la, lng:ln} : null; };
+const locOf = r => r ? (r.t === 'b' ? bLoc(r) : r.t === 'u' ? bLoc(G(r.bid)) : null) : null;
+function distM(a, b){ const R = 6371000, rad = x => x * Math.PI / 180, dLa = rad(b.lat - a.lat), dLn = rad(b.lng - a.lng); const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+const fmtDist = m => m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : m < 10000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 1000) + ' km';
+const distTo = r => { const l = locOf(r); return l && POS ? distM(POS, l) : null; };
+function locHtml(b){
+  const l = bLoc(b); if (!l) return '';
+  const d = distTo(b);
+  return `<a href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}</a>${b.locAcc ? ` (± ${b.locAcc} m)` : ''}${d !== null ? ` · ${fmtDist(d)} from you` : ''}`;
+}
+function pickItems(){
+  const out = [];
+  for (const b of T('b')) out.push({r:b, t:b.name, s:b.addr && b.addr !== b.name ? b.addr : 'Whole building', h:[b.name, b.addr].join(' ').toLowerCase()});
+  for (const u of T('u')){ const b = G(u.bid); out.push({r:u, t:(b ? b.name + ' › ' : '') + u.name, s:[b && b.addr !== b.name ? b.addr : '', u.dev].filter(Boolean).join(' · ') || 'Car', h:[b && b.name, b && b.addr, u.name, u.dev, u.serial].join(' ').toLowerCase()}); }
+  for (const c of T('c')) out.push({r:c, t:c.name, s:'Controller', h:String(c.name).toLowerCase()});
+  for (const p of T('p')) out.push({r:p, t:p.title, s:'Procedure', h:String(p.title).toLowerCase()});
+  return out;
+}
+function pickHtml(id, sel, o = {}){
+  const cur = G(sel);
+  return `<div class="pick" data-for="${id}">
+    <input type="hidden" id="${id}" value="${cur ? sel : ''}" ${o.link ? `data-link="${o.link}"` : ''}>
+    ${o.noCur ? '' : `<div class="pick-cur"><span class="pc-t">${cur ? esc(label(cur)) : 'Not linked yet (Inbox)'}</span>${cur ? `<button type="button" class="pick-x" data-act="pick-clear" data-for="${id}" aria-label="Unlink">×</button>` : ''}</div>`}
+    <input type="search" class="pick-q" data-for="${id}" placeholder="${esc(o.ph || 'Type a building, address, car or TSSA no.')}" autocomplete="off" aria-label="Find a building or car">
+    <div class="pick-list" hidden></div>
+  </div>`;
+}
+function optHtml(it, id){ const d = distTo(it.r); return `<button type="button" class="pick-opt" data-act="pick-opt" data-for="${id}" data-v="${it.r.id}"><span class="po-main"><span class="po-t">${esc(it.t)}</span><span class="po-s">${esc(it.s)}</span></span>${d !== null ? `<span class="po-d">${fmtDist(d)}</span>` : ''}</button>`; }
+function pickRender(box){
+  const id = box.dataset.for, q = box.querySelector('.pick-q').value.trim().toLowerCase(), list = box.querySelector('.pick-list');
+  const items = pickItems(); let h = '';
+  if (!q){
+    const near = POS ? items.filter(it => it.r.t === 'b').map(it => [it, distTo(it.r)]).filter(x => x[1] !== null && x[1] <= 5000).sort((a, b) => a[1] - b[1]).slice(0, 5).map(x => x[0]) : [];
+    const rec = S.recent.map(G).filter(Boolean).slice(0, 5).map(r => items.find(it => it.r === r)).filter(Boolean);
+    if (near.length) h += '<div class="po-h">Nearby</div>' + near.map(it => optHtml(it, id)).join('');
+    if (rec.length) h += '<div class="po-h">Recent</div>' + rec.map(it => optHtml(it, id)).join('');
+    if (!h) h = `<div class="po-n">Type to search ${T('b').length} building${T('b').length === 1 ? '' : 's'} and ${T('u').length} car${T('u').length === 1 ? '' : 's'}. Buildings with a saved location are listed here when you are near them.</div>`;
+  } else {
+    const words = q.split(/\s+/);
+    const m = items.filter(it => words.every(w => it.h.includes(w))).map(it => {
+      const toks = it.t.toLowerCase().split(/[^a-z0-9]+/), d = distTo(it.r);
+      return [it, -words.filter(w => toks.includes(w)).length + (it.t.toLowerCase().startsWith(q) ? -0.5 : 0), d === null ? Infinity : d];
+    }).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0].t.localeCompare(b[0].t, undefined, {numeric:true}));
+    h = m.slice(0, 8).map(x => optHtml(x[0], id)).join('') + (m.length > 8 ? `<div class="po-n">${m.length - 8} more. Keep typing to narrow it down.</div>` : '') + (m.length ? '' : '<div class="po-n">No matches.</div>');
+  }
+  list.innerHTML = h; list.hidden = false;
+}
+function setPick(id, v){
+  const inp = document.getElementById(id); if (!inp) return;
+  inp.value = v || '';
+  const box = inp.closest('.pick'), r = G(v);
+  if (box){
+    const ct = box.querySelector('.pc-t'); if (ct) ct.textContent = r ? label(r) : 'Not linked yet (Inbox)';
+    const cur = box.querySelector('.pick-cur');
+    if (cur){ const x = cur.querySelector('.pick-x'); if (r && !x) cur.insertAdjacentHTML('beforeend', `<button type="button" class="pick-x" data-act="pick-clear" data-for="${id}" aria-label="Unlink">×</button>`); if (!r && x) x.remove(); }
+    box.querySelector('.pick-q').value = ''; box.querySelector('.pick-list').hidden = true;
+  }
+  inp.dispatchEvent(new Event('change', {bubbles:true}));
+}
+function locSuggest(){
+  const box = $('#e-locsug'); if (!box) return;
+  const r = G($('#e-att').value), b = r ? (r.t === 'b' ? r : r.t === 'u' ? G(r.bid) : null) : null;
+  box.innerHTML = b && !bLoc(b) && POS && Date.now() - POS.t < 300000 && POS.acc <= 150
+    ? `<div class="banner fhint">${esc(b.name)} has no saved location yet. <button type="button" class="btn" data-act="set-loc" data-id="${b.id}" style="margin-top:8px;min-height:40px">Save where I am now</button></div>` : '';
+}
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const chev = '<span class="chev" aria-hidden="true">›</span>';
 const empty = (msg, btns='') => `<div class="empty"><div>${msg}</div>${btns}</div>`;
@@ -348,7 +437,7 @@ function entryCard(e, showPar){
     ${(e.att && e.att.length) ? `<div class="list">${e.att.map(a => docRow(a)).join('')}</div>` : ''}
     ${faultLine(e)}
     ${showPar && par ? `<div class="where"><a href="${hrefOf(par)}">${esc(label(par))}</a></div>` : ''}
-    ${showPar && !par ? `<div><label class="lbl" for="lk-${e.id}">Link to building or car</label><select id="lk-${e.id}" data-link="${e.id}">${attachOptions('').replace('Not linked yet (Inbox)', 'Choose a building or car')}</select></div>` : ''}
+    ${showPar && !par ? `<div><label class="lbl">Link to building or car</label>${pickHtml('lk-' + e.id, '', {link:e.id, noCur:true, ph:'Type a building or car, or tap for nearby'})}</div>` : ''}
     <div class="eact">${trackable ? `<button class="chk ${e.done ? 'on' : ''}" data-act="toggle" data-id="${e.id}">${doneTxt}</button>` : ''}<a href="#ee-${e.id}">Edit</a></div>
   </article>`;
 }
@@ -379,7 +468,7 @@ function entryForm(par){
     <div><label for="e-text">Details</label><textarea id="e-text" rows="4" placeholder="${esc(KINDS[S.kind].ph)}">${esc(S.draft)}</textarea></div>
     <div id="e-code-wrap" ${S.kind === 'fault' ? '' : 'hidden'}><label for="e-code">Fault code (optional)</label><input id="e-code" type="text" autocomplete="off" placeholder="e.g. F12"><div id="e-fhint" style="margin-top:8px"></div></div>
     ${recent.length ? `<div><label>Recent</label><div class="chips" id="e-recent">${recent.map(r => `<button type="button" class="chip" data-act="pick" data-id="${r.id}" aria-pressed="${S.attach === r.id}">${esc(label(r))}</button>`).join('')}</div></div>` : ''}
-    ${fixed ? '' : `<div><label for="e-att">Building or car</label><select id="e-att">${attachOptions(S.attach)}</select></div>`}
+    ${fixed ? '' : `<div><label>Building or car</label>${pickHtml('e-att', S.attach)}<div id="e-locsug" style="margin-top:8px"></div></div>`}
     <div class="thumbs" id="e-pend">${pendHtml()}</div>
     <div class="btnrow">
       <label class="btn">Take photo<input id="e-cam" type="file" accept="image/*" capture="environment" hidden></label>
@@ -407,16 +496,23 @@ function vCap(){
     ${recent.length ? `<h2 class="sec">Recently filed</h2>${recent.map(e => entryCard(e, true)).join('')}` : ''}`, {tab:'cap'});
 }
 function vSites(){
-  const bs = T('b').sort(nat('name')), opens = openItems();
+  const opens = openItems(), near = S.siteSort === 'near' && !!POS;
+  let bs = T('b').sort(nat('name'));
+  if (near) bs = bs.map(b => [b, distTo(b)]).sort((x, y) => (x[1] ?? Infinity) - (y[1] ?? Infinity)).map(x => x[0]);
+  const withLoc = bs.filter(b => bLoc(b)).length, words = S.siteQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const body = `${memBanner()}${backupBanner()}
     <a class="btn primary block" href="#new-b">Add building</a>
-    ${bs.length ? `<div class="list">${bs.map(b => {
+    ${bs.length ? `<input type="search" id="site-q" placeholder="Find a building, address, car or TSSA no." aria-label="Find a building" value="${esc(S.siteQ)}" autocomplete="off">
+    <div class="seg two"><button data-act="site-sort" data-v="az" aria-pressed="${!near}">A to Z</button><button data-act="site-sort" data-v="near" aria-pressed="${near}">Nearest first</button></div>
+    ${near && withLoc < bs.length ? `<p class="muted" style="margin:0">${withLoc} of ${bs.length} building${bs.length === 1 ? ' has' : 's have'} a saved location. Open a building and tap Set location to where I am to add one.</p>` : ''}
+    <div class="list" id="site-list">${bs.map(b => {
       const us = T('u').filter(u => u.bid === b.id);
       const ids = new Set([b.id, ...us.map(u => u.id)]);
       const op = opens.filter(e => ids.has(e.par)).length;
       const ds = us.map(inspState).filter(d => d !== null);
       const it = ds.some(d => d < 0) ? '<span class="tag bad">Insp. overdue</span>' : ds.some(d => d <= 30) ? '<span class="tag open">Insp. due</span>' : '';
-      return `<a class="row" href="#b-${b.id}"><div class="main"><div class="t">${esc(b.name)}</div><div class="s">${esc(b.addr || 'No address yet')} · ${us.length} unit${us.length === 1 ? '' : 's'}</div></div>${it || op ? `<div class="tags">${it}${op ? `<span class="tag open">${op} open</span>` : ''}</div>` : ''}${chev}</a>`;
+      const dt = [b.name, b.addr, ...us.map(u => [u.name, u.dev, u.serial].join(' '))].join(' ').toLowerCase(), dd = distTo(b);
+      return `<a class="row" href="#b-${b.id}" data-t="${esc(dt)}" ${words.length && !words.every(w => dt.includes(w)) ? 'hidden' : ''}><div class="main"><div class="t">${esc(b.name)}</div><div class="s">${esc(b.addr && b.addr !== b.name ? b.addr : (b.addr ? '' : 'No address yet'))}${b.addr && b.addr !== b.name ? ' · ' : ''}${us.length} unit${us.length === 1 ? '' : 's'}${dd !== null ? ' · ' + fmtDist(dd) : ''}</div></div>${it || op ? `<div class="tags">${it}${op ? `<span class="tag open">${op} open</span>` : ''}</div>` : ''}${chev}</a>`;
     }).join('')}</div>` : empty('No buildings yet. Add one, import your list from a spreadsheet, or load example data to see how it fits together.', '<div class="btnrow"><a class="btn" href="#data">Import a spreadsheet</a><button class="btn" data-act="sample">Load example data</button></div>')}`;
   return page('Sites', body, {tab:'sites'});
 }
@@ -427,8 +523,8 @@ function vBuilding(id){
   const open = openItems().filter(e => ids.has(e.par)).sort((a,b2) => b2.at - a.at);
   const addr = b.addr ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.addr)}" target="_blank" rel="noopener">${esc(b.addr)}</a>` : '';
   return page(b.name, `
-    <div class="card">${kv([['Address', addr, 1], ['Site contact', b.contact ? telify(b.contact) : '', 1], ['Access', b.access], ['Machine room', b.room], ['Notes', b.notes]])}
-    <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit building</a></div></div>
+    <div class="card">${kv([['Address', addr, 1], ['Location', locHtml(b), 1], ['Site contact', b.contact ? telify(b.contact) : '', 1], ['Access', b.access], ['Machine room', b.room], ['Notes', b.notes]])}
+    <div class="btnrow" style="margin-top:12px"><a class="btn" href="#edit-${id}">Edit building</a><button class="btn" data-act="set-loc" data-id="${id}">${bLoc(b) ? 'Update location to where I am' : 'Set location to where I am'}</button></div></div>
     ${attSection(b, 'Add photos of the machine room, key box and access route, or documents like building drawings and contracts.')}
     <h2 class="sec">Units · ${us.length}</h2>
     <div class="list">${us.map(u => { const c = G(u.cid); return `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="t">${esc(c ? c.name : 'No controller set')}</div><div class="s">${esc([u.drive, u.door].filter(Boolean).join(' · '))}</div></div>${inspTag(u)}${chev}</a>`; }).join('')}</div>
@@ -624,7 +720,7 @@ function vEntryEdit(id){
       <div><label for="ee-text">Details</label><textarea id="ee-text" rows="5">${esc(e.text)}</textarea></div>
       <div><label for="ee-code">Fault code (optional)</label><input id="ee-code" type="text" value="${esc(e.code || '')}"><div id="ee-fhint" style="margin-top:8px">${faultHint(e.par, e.code)}</div></div>
       <div><label for="ee-at">When</label><input id="ee-at" type="datetime-local" value="${ymd(e.at)}T${hm(e.at)}"></div>
-      <div><label for="ee-att">Building or car</label><select id="ee-att">${attachOptions(e.par)}</select></div>
+      <div><label>Building or car</label>${pickHtml('ee-att', e.par)}</div>
       <div><label>Photos and documents</label><div id="ee-files" style="display:grid;gap:10px">${eeFilesHtml(e)}</div></div>
       <button class="btn primary block" data-act="ee-save">Save</button>
       <a class="btn block" href="${back}">Cancel</a>
@@ -941,6 +1037,8 @@ const IMPF = [
   ['access', 'Access', /access|keys?\b|lock ?box/i, 'b', 'access'],
   ['room', 'Machine room', /machine ?room/i, 'b', 'room'],
   ['bnotes', 'Building notes', /(building|site) notes/i, 'b', 'notes'],
+  ['lat', 'Latitude', /^lat(itude)?$/i, 'b', 'lat'],
+  ['lng', 'Longitude', /^(lng|lon|long|longitude)$/i, 'b', 'lng'],
   ['uname', 'Car / unit name', /^(car|unit|elevator|lift|device)( ?(name|id|no\.?|#|number))?$/i, 'u', 'name'],
   ['dev', 'TSSA device no.', /tssa|licen[cs]e|device ?(no|number|#|id)/i, 'u', 'dev'],
   ['ctrl', 'Controller', /control/i, 'u', 'cid'],
@@ -1259,7 +1357,23 @@ document.addEventListener('click', async ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
   if (a === 'undo'){ const f = S.undo; S.undo = null; $('#toast').hidden = true; if (f){ await f(); toast('Undone'); } return; }
-  if (a === 'pick'){ S.attach = el.dataset.id; const s = $('#e-att'); if (s) s.value = S.attach; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c === el))); updFaultHint(); return; }
+  if (a === 'pick'){ setPick('e-att', el.dataset.id); return; }
+  if (a === 'pick-opt'){ setPick(el.dataset.for, el.dataset.v); return; }
+  if (a === 'pick-clear'){ setPick(el.dataset.for, ''); return; }
+  if (a === 'site-sort'){
+    if (el.dataset.v === 'near'){ toast('Getting your location…'); const p = await getPos(true); if (!p){ toast('Location is not available. Check that location is on and allowed for this app.'); return; } $('#toast').hidden = true; }
+    S.siteSort = el.dataset.v; render(true); return;
+  }
+  if (a === 'set-loc'){
+    const b = G(el.dataset.id); if (!b) return;
+    toast('Getting your location…');
+    const p = await getPos(true);
+    if (!p){ toast('Location is not available. Check that location is on and allowed for this app.'); return; }
+    b.lat = +p.lat.toFixed(6); b.lng = +p.lng.toFixed(6); b.locAcc = p.acc; await saveRec(b);
+    toast('Location saved for ' + b.name + ' (± ' + p.acc + ' m)' + (p.acc > 100 ? '. Accuracy is low; try again outside.' : ''));
+    if ($('#e-locsug')) $('#e-locsug').innerHTML = ''; else render(true);
+    return;
+  }
   if (a === 'reload'){ location.reload(); return; }
   if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = ad; toast('Copied to building name'); return; }
   if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
@@ -1317,7 +1431,7 @@ document.addEventListener('change', ev => {
   if (t.dataset && t.dataset.att){ addAtt(t.dataset.att, [...t.files]); t.value = ''; }
   if (t.dataset && t.dataset.link && t.value) linkEntry(t.dataset.link, t.value);
   if (t.id === 'ee-att' && $('#ee-fhint')) $('#ee-fhint').innerHTML = faultHint(t.value, $('#ee-code').value);
-  if (t.id === 'e-att'){ updFaultHint(); S.attach = t.value; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === t.value))); }
+  if (t.id === 'e-att'){ getPos().then(locSuggest); updFaultHint(); S.attach = t.value; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === t.value))); }
 });
 document.addEventListener('input', ev => {
   const t = ev.target;
@@ -1327,9 +1441,17 @@ document.addEventListener('input', ev => {
   if (t.id === 'ee-code'){ $('#ee-fhint').innerHTML = faultHint($('#ee-att').value, t.value); }
   if (t.id === 'q'){ S.q = t.value; $('#qres').innerHTML = searchHtml(); }
   if (t.id === 'lib-q') filt('#lib-list', t.value);
+  if (t.id === 'site-q'){ S.siteQ = t.value; const w = t.value.trim().toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('#site-list > a').forEach(n => n.hidden = !!w.length && !w.every(x => (n.dataset.t || '').includes(x))); }
+  if (t.classList && t.classList.contains('pick-q')) pickRender(t.closest('.pick'));
   if (t.id === 'fault-q') filt('#fault-list', t.value);
 });
 $('#lb').addEventListener('click', () => { $('#lb').hidden = true; });
+document.addEventListener('focusin', ev => {
+  const q = ev.target.closest && ev.target.closest('.pick-q'); if (!q) return;
+  const box = q.closest('.pick'); pickRender(box);
+  getPos().then(p => { if (p && document.activeElement === q) pickRender(box); });
+});
+document.addEventListener('click', ev => { if (!ev.target.closest('.pick')) document.querySelectorAll('.pick-list').forEach(l => l.hidden = true); }, true);
 window.addEventListener('hashchange', () => render());
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEv = e; });
 
