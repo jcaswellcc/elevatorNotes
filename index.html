@@ -166,7 +166,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '006';
+const BUILD = '007';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -348,12 +348,12 @@ function entryCard(e, showPar){
     ${(e.att && e.att.length) ? `<div class="list">${e.att.map(a => docRow(a)).join('')}</div>` : ''}
     ${faultLine(e)}
     ${showPar && par ? `<div class="where"><a href="${hrefOf(par)}">${esc(label(par))}</a></div>` : ''}
-    ${showPar && !par ? `<div class="where">Inbox, not filed yet</div>` : ''}
-    <div class="eact">${trackable ? `<button class="chk ${e.done ? 'on' : ''}" data-act="toggle" data-id="${e.id}">${doneTxt}</button>` : ''}<a href="#ee-${e.id}">${par ? 'Edit' : 'File or edit'}</a></div>
+    ${showPar && !par ? `<div><label class="lbl" for="lk-${e.id}">Link to building or car</label><select id="lk-${e.id}" data-link="${e.id}">${attachOptions('').replace('Not linked yet (Inbox)', 'Choose a building or car')}</select></div>` : ''}
+    <div class="eact">${trackable ? `<button class="chk ${e.done ? 'on' : ''}" data-act="toggle" data-id="${e.id}">${doneTxt}</button>` : ''}<a href="#ee-${e.id}">Edit</a></div>
   </article>`;
 }
 function attachOptions(sel){
-  let h = `<option value="">Inbox (sort it out later)</option>`;
+  let h = `<option value="">Not linked yet (Inbox)</option>`;
   for (const b of T('b').sort(nat('name'))){
     h += `<optgroup label="${esc(b.name)}"><option value="${b.id}" ${sel === b.id ? 'selected' : ''}>${esc(b.name)} (whole building)</option>`;
     for (const u of T('u').filter(u => u.bid === b.id).sort(nat('name'))) h += `<option value="${u.id}" ${sel === u.id ? 'selected' : ''}>${esc(u.name)}</option>`;
@@ -379,7 +379,7 @@ function entryForm(par){
     <div><label for="e-text">Details</label><textarea id="e-text" rows="4" placeholder="${esc(KINDS[S.kind].ph)}">${esc(S.draft)}</textarea></div>
     <div id="e-code-wrap" ${S.kind === 'fault' ? '' : 'hidden'}><label for="e-code">Fault code (optional)</label><input id="e-code" type="text" autocomplete="off" placeholder="e.g. F12"><div id="e-fhint" style="margin-top:8px"></div></div>
     ${recent.length ? `<div><label>Recent</label><div class="chips" id="e-recent">${recent.map(r => `<button type="button" class="chip" data-act="pick" data-id="${r.id}" aria-pressed="${S.attach === r.id}">${esc(label(r))}</button>`).join('')}</div></div>` : ''}
-    ${fixed ? '' : `<div><label for="e-att">File under</label><select id="e-att">${attachOptions(S.attach)}</select></div>`}
+    ${fixed ? '' : `<div><label for="e-att">Building or car</label><select id="e-att">${attachOptions(S.attach)}</select></div>`}
     <div class="thumbs" id="e-pend">${pendHtml()}</div>
     <div class="btnrow">
       <label class="btn">Take photo<input id="e-cam" type="file" accept="image/*" capture="environment" hidden></label>
@@ -624,7 +624,7 @@ function vEntryEdit(id){
       <div><label for="ee-text">Details</label><textarea id="ee-text" rows="5">${esc(e.text)}</textarea></div>
       <div><label for="ee-code">Fault code (optional)</label><input id="ee-code" type="text" value="${esc(e.code || '')}"><div id="ee-fhint" style="margin-top:8px">${faultHint(e.par, e.code)}</div></div>
       <div><label for="ee-at">When</label><input id="ee-at" type="datetime-local" value="${ymd(e.at)}T${hm(e.at)}"></div>
-      <div><label for="ee-att">Filed under</label><select id="ee-att">${attachOptions(e.par)}</select></div>
+      <div><label for="ee-att">Building or car</label><select id="ee-att">${attachOptions(e.par)}</select></div>
       <div><label>Photos and documents</label><div id="ee-files" style="display:grid;gap:10px">${eeFilesHtml(e)}</div></div>
       <button class="btn primary block" data-act="ee-save">Save</button>
       <a class="btn block" href="${back}">Cancel</a>
@@ -1315,6 +1315,7 @@ document.addEventListener('change', ev => {
   if (t.id === 'sheet-file' && t.files[0]){ readSheet(t.files[0]); t.value = ''; }
   if (t.dataset && t.dataset.map && S.sheet){ S.sheet.map[t.dataset.map] = +t.value; $('#sheet-box').innerHTML = sheetBoxHtml(); }
   if (t.dataset && t.dataset.att){ addAtt(t.dataset.att, [...t.files]); t.value = ''; }
+  if (t.dataset && t.dataset.link && t.value) linkEntry(t.dataset.link, t.value);
   if (t.id === 'ee-att' && $('#ee-fhint')) $('#ee-fhint').innerHTML = faultHint(t.value, $('#ee-code').value);
   if (t.id === 'e-att'){ updFaultHint(); S.attach = t.value; document.querySelectorAll('#e-recent .chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.id === t.value))); }
 });
@@ -1332,6 +1333,11 @@ $('#lb').addEventListener('click', () => { $('#lb').hidden = true; });
 window.addEventListener('hashchange', () => render());
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEv = e; });
 
+async function linkEntry(eid, target){
+  const e = G(eid), to = G(target); if (!e || !to) return;
+  e.par = target; await saveRec(e); await pushRecent(target); render(true);
+  toast('Linked to ' + label(to), async () => { const x = G(eid); if (x){ x.par = ''; await saveRec(x); render(true); } });
+}
 async function saveForm(){
   const box = $('#rf'), type = box.dataset.type, id = box.dataset.id, isNew = box.dataset.new === '1';
   if (type === 'b'){ const nm = $('#f-name'), ad = $('#f-addr'); if (isNA(nm.value) && ad.value.trim()) nm.value = ad.value.trim(); }
