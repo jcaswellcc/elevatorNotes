@@ -141,8 +141,22 @@ details.card[open]>summary{margin-bottom:12px}
 .nav .badge{position:absolute;top:6px;left:calc(50% + 8px);min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font:700 12px/20px var(--sans);text-align:center}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--disp-bg);color:#f3f5f7;padding:8px 10px 8px 18px;border-radius:10px;font-weight:600;width:max-content;max-width:calc(100% - 32px);display:flex;align-items:center;gap:12px;min-height:48px;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .toast .undo{background:none;border:0;color:var(--disp-fg);font:700 15px var(--sans);min-height:40px;padding:0 10px;cursor:pointer;letter-spacing:.04em;text-transform:uppercase}
-.lb{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:12px}
-.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb{position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;color:#fff}
+.lb-bar{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px))}
+.lb-count{font:600 16px var(--mono);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.lb-sp{flex:1}
+.lb-btn{min-height:44px;min-width:44px;border-radius:22px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font:600 15px var(--sans);padding:0 14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.lb-btn.x{font-size:24px;padding:0}
+.lb-stage{flex:1;min-height:0;overflow:hidden;position:relative;touch-action:none;user-select:none}
+.lb-track{display:flex;height:100%;will-change:transform}
+.lb-track.anim{transition:transform .25s ease}
+.lb-slide{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lb-slide img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none;transform-origin:center center}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:72px;border:0;background:rgba(0,0,0,.4);color:#fff;font:300 44px/1 var(--sans);cursor:pointer;z-index:2}
+.lb-nav.prev{left:env(safe-area-inset-left,0px);border-radius:0 8px 8px 0}
+.lb-nav.next{right:env(safe-area-inset-right,0px);border-radius:8px 0 0 8px}
+.lb-hint{color:rgba(255,255,255,.6);font-size:13px;text-align:center;padding:6px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+button.thb{padding:0;border:0;background:none;cursor:zoom-in;border-radius:6px}
 .confirm{border:1px solid var(--bad);border-radius:10px;padding:12px;display:grid;gap:10px}
 .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .sum div{background:var(--surface2);border-radius:8px;padding:10px 12px}
@@ -173,12 +187,17 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <div class="app" id="app"></div>
 <nav class="nav" aria-label="Main"><div class="nav-in" id="nav"></div></nav>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<div id="lb" class="lb" hidden data-act="lb-close"><img alt="Photo" id="lb-img"></div>
+<div id="lb" class="lb" hidden role="dialog" aria-label="Photo viewer">
+  <div class="lb-bar"><span id="lb-count" class="lb-count"></span><span class="lb-sp"></span><a id="lb-info" class="lb-btn" hidden>Details</a><button class="lb-btn x" data-act="lb-close" aria-label="Close">×</button></div>
+  <div class="lb-stage" id="lb-stage"><div class="lb-track" id="lb-track"></div>
+    <button class="lb-nav prev" data-act="lb-prev" aria-label="Previous photo">‹</button><button class="lb-nav next" data-act="lb-next" aria-label="Next photo">›</button></div>
+  <div class="lb-hint">Swipe for more photos · Pinch or double-tap to zoom</div>
+</div>
 
 <script>
 (() => {
 'use strict';
-const BUILD = '008';
+const BUILD = '009';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -433,7 +452,7 @@ function entryCard(e, showPar){
   return `<article class="entry">
     <div class="ehead"><span class="tag k-${e.k}">${KINDS[e.k].l}</span>${e.code ? `<span class="disp">${esc(e.code)}</span>` : ''}<time>${esc(fmt(e.at))}</time></div>
     ${e.text ? `<p class="etext">${esc(e.text)}</p>` : ''}
-    ${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<img src="${BLANK}" data-th="${p}" data-act="lb" alt="Photo" width="88" height="88">`).join('')}</div>` : ''}
+    ${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<img src="${BLANK}" data-th="${p}" data-act="lb" data-set="e:${e.id}" alt="Photo" width="88" height="88">`).join('')}</div>` : ''}
     ${(e.att && e.att.length) ? `<div class="list">${e.att.map(a => docRow(a)).join('')}</div>` : ''}
     ${faultLine(e)}
     ${showPar && par ? `<div class="where"><a href="${hrefOf(par)}">${esc(label(par))}</a></div>` : ''}
@@ -913,7 +932,7 @@ function attSection(r, hint){
   const att = r.att || [], imgs = att.filter(a => a.kind === 'img'), docs = att.filter(a => a.kind !== 'img');
   return `<h2 class="sec">Photos and documents · ${att.length}</h2>
     <div class="card form">
-      ${imgs.length ? `<div class="thumbs">${imgs.slice(0, shown('ph-' + r.id, 24)).map(a => `<a href="#a-${a.id}" aria-label="${esc(a.name)}"><img src="${BLANK}" data-th="${a.id}" alt="${esc(a.name)}" width="88" height="88"></a>`).join('')}</div>${moreBtn('ph-' + r.id, imgs.length, 24)}` : ''}
+      ${imgs.length ? `<div class="thumbs">${imgs.slice(0, shown('ph-' + r.id, 24)).map(a => `<button type="button" class="thb" aria-label="View ${esc(a.name)}"><img src="${BLANK}" data-th="${a.id}" data-act="lb" data-set="r:${r.id}" alt="${esc(a.name)}" width="88" height="88"></button>`).join('')}</div>${moreBtn('ph-' + r.id, imgs.length, 24)}` : ''}
       ${docs.length ? `<div class="list">${more('doc-' + r.id, docs, a => `<a class="row doc" href="#a-${a.id}"><span class="disp">${esc(extLabel(a))}</span><div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtSize(a.size || 0)} · added ${esc(fmtDate(ymd(a.at)))}</div></div>${chev}</a>`, 20)}</div>` : ''}
       ${att.length ? '' : `<p class="muted" style="margin:0">${esc(hint)}</p>`}
       <div class="btnrow">
@@ -949,7 +968,7 @@ function vAtt(id){
   const r = attOwner(id); if (!r) return null;
   const a = r.att.find(x => x.id === id), img = a.kind === 'img';
   return page(a.name, `
-    ${img ? `<img class="full" src="${BLANK}" data-ph="${a.id}" data-act="lb" alt="${esc(a.name)}">` : `<div class="card docbig"><span class="disp">${esc(extLabel(a))}</span><div style="min-width:0"><div class="t">${esc(a.name)}</div><div class="muted">${fmtSize(a.size || 0)}</div></div></div>`}
+    ${img ? `<img class="full" src="${BLANK}" data-ph="${a.id}" data-act="lb" data-set="r:${r.id}" alt="${esc(a.name)}">` : `<div class="card docbig"><span class="disp">${esc(extLabel(a))}</span><div style="min-width:0"><div class="t">${esc(a.name)}</div><div class="muted">${fmtSize(a.size || 0)}</div></div></div>`}
     <div class="card form">
       <button class="btn primary block" data-act="att-open" data-id="${id}">${img ? 'Save a copy to the phone' : 'Open (saves to Downloads)'}</button>
       <button class="btn block" data-act="att-share" data-id="${id}" id="att-share" hidden>Share or open in another app</button>
@@ -976,7 +995,7 @@ const ownerHref = r => r.t === 'e' ? '#ee-' + r.id : hrefOf(r);
 const ownerLabel = r => r.t === 'e' ? KINDS[r.k].l + (G(r.par) ? ' entry on ' + label(G(r.par)) : ' entry in the Inbox') : label(r);
 const docRow = a => `<a class="row doc" href="#a-${a.id}"><span class="disp">${esc(extLabel(a))}</span><div class="main"><div class="t">${esc(a.name)}</div><div class="s">${fmtSize(a.size || 0)}</div></div>${chev}</a>`;
 function eeFilesHtml(e){
-  return `${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<div class="pend"><img src="${BLANK}" data-th="${p}" data-act="lb" alt="Photo" width="88" height="88"><button data-act="ee-ph-rm" data-p="${p}" aria-label="Remove photo">×</button></div>`).join('')}</div>` : ''}
+  return `${(e.ph && e.ph.length) ? `<div class="thumbs">${e.ph.map(p => `<div class="pend"><img src="${BLANK}" data-th="${p}" data-act="lb" data-set="e:${e.id}" alt="Photo" width="88" height="88"><button data-act="ee-ph-rm" data-p="${p}" aria-label="Remove photo">×</button></div>`).join('')}</div>` : ''}
     ${(e.att && e.att.length) ? `<div class="list">${e.att.map(docRow).join('')}</div>` : ''}
     <div class="btnrow">
       <label class="btn">Take photo<input type="file" accept="image/*" capture="environment" data-eadd="${e.id}" hidden></label>
@@ -1391,8 +1410,10 @@ document.addEventListener('click', async ev => {
     toast('Removed', async () => { if (pr) await dbPut('photo', pr); const r2 = G(r.id); if (r2){ (r2.att = r2.att || []).splice(i, 0, meta); await saveRec(r2); render(true); } });
     return;
   }
-  if (a === 'lb'){ const im = ev.target.closest('img'), pid = im.dataset.th || im.dataset.ph; $('#lb').hidden = false; $('#lb-img').src = im.src; if (pid){ const u = await photoURL(pid); if (u) $('#lb-img').src = u; } return; }
-  if (a === 'lb-close'){ $('#lb').hidden = true; $('#lb-img').removeAttribute('src'); return; }
+  if (a === 'lb'){ const im = el.tagName === 'IMG' ? el : el.querySelector('img'); if (im) GAL.open(im.dataset.set || '', im.dataset.th || im.dataset.ph); return; }
+  if (a === 'lb-close'){ GAL.close(); return; }
+  if (a === 'lb-prev'){ GAL.go(-1); return; }
+  if (a === 'lb-next'){ GAL.go(1); return; }
   if (a === 'kind'){ S.kind = el.dataset.k; try { localStorage.setItem('fn-kind', S.kind); } catch(e){} document.querySelectorAll('#ef [data-act=kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === S.kind))); $('#e-text').placeholder = KINDS[S.kind].ph; $('#e-code-wrap').hidden = S.kind !== 'fault'; return; }
   if (a === 'ee-kind'){ document.querySelectorAll('#ee [data-act=ee-kind]').forEach(b => b.setAttribute('aria-pressed', String(b === el))); return; }
   if (a === 'save-entry') return saveEntry(el.dataset.par);
@@ -1445,7 +1466,102 @@ document.addEventListener('input', ev => {
   if (t.classList && t.classList.contains('pick-q')) pickRender(t.closest('.pick'));
   if (t.id === 'fault-q') filt('#fault-list', t.value);
 });
-$('#lb').addEventListener('click', () => { $('#lb').hidden = true; });
+/* Photo gallery: swipe, counter, pinch and double-tap zoom, Back closes */
+const GAL = (() => {
+  const g = {ids:[], i:0, set:'', s:1, tx:0, ty:0, pushed:false};
+  const lb = () => $('#lb'), track = () => $('#lb-track');
+  function idsFor(set, id){
+    const [k, rid] = set.split(':'), r = G(rid);
+    if (r && k === 'e') return (r.ph || []).slice();
+    if (r && k === 'r') return (r.att || []).filter(a => a.kind === 'img').map(a => a.id);
+    return id ? [id] : [];
+  }
+  function img(n){ const sl = track().children[n]; return sl && sl.firstChild; }
+  function load(n){
+    const im = img(n); if (!im || im.dataset.loaded) return;
+    im.dataset.loaded = '1'; const id = g.ids[n];
+    thumbURL(id).then(u => { if (u && !im.dataset.full) im.src = u; });
+    photoURL(id).then(u => { if (u){ im.dataset.full = '1'; im.src = u; } });
+  }
+  function zoomApply(anim){ const im = img(g.i); if (!im) return; im.style.transition = anim ? 'transform .2s ease' : 'none'; im.style.transform = g.s > 1 ? `translate(${g.tx}px,${g.ty}px) scale(${g.s})` : ''; }
+  function zoomReset(anim){ g.s = 1; g.tx = 0; g.ty = 0; zoomApply(anim); }
+  function clampPan(){ const st = $('#lb-stage'), mx = st.clientWidth * (g.s - 1) / 2, my = st.clientHeight * (g.s - 1) / 2; g.tx = Math.max(-mx, Math.min(mx, g.tx)); g.ty = Math.max(-my, Math.min(my, g.ty)); }
+  function place(dx, anim){ const t = track(); t.classList.toggle('anim', !!anim); t.style.transform = `translateX(calc(${-g.i * 100}% + ${dx || 0}px))`; }
+  function show(anim){
+    zoomReset(false);
+    place(0, anim);
+    $('#lb-count').textContent = (g.i + 1) + ' of ' + g.ids.length;
+    $('.lb-nav.prev').hidden = g.i === 0; $('.lb-nav.next').hidden = g.i >= g.ids.length - 1;
+    const info = $('#lb-info'), isAtt = g.set.startsWith('r:');
+    info.hidden = !isAtt; if (isAtt) info.href = '#a-' + g.ids[g.i];
+    [g.i, g.i + 1, g.i - 1].forEach(n => { if (n >= 0 && n < g.ids.length) load(n); });
+  }
+  function open(set, id){
+    g.set = set; g.ids = idsFor(set, id); g.i = Math.max(0, g.ids.indexOf(id));
+    if (!g.ids.length) return;
+    track().innerHTML = g.ids.map(() => '<div class="lb-slide"><img alt="Photo" draggable="false"></div>').join('');
+    lb().hidden = false; show(false);
+    try { if (!g.pushed){ history.pushState({lb:1}, ''); g.pushed = true; } } catch(e){}
+  }
+  function close(fromBack){
+    if (lb().hidden) return;
+    lb().hidden = true; track().innerHTML = '';
+    if (g.pushed){ g.pushed = false; if (!fromBack) try { history.back(); } catch(e){} }
+  }
+  function go(d){ const n = g.i + d; if (n < 0 || n >= g.ids.length){ place(0, true); return; } g.i = n; show(true); }
+  // gestures
+  const pts = new Map(); let st = null, pinch = null, lastTap = 0;
+  function onDown(ev){
+    if (ev.target.closest('.lb-nav')) return;
+    $('#lb-stage').setPointerCapture && $('#lb-stage').setPointerCapture(ev.pointerId);
+    pts.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+    if (pts.size === 1) st = {x:ev.clientX, y:ev.clientY, t:Date.now(), tx:g.tx, ty:g.ty, moved:false};
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d:Math.hypot(a.x - b.x, a.y - b.y) || 1, s:g.s}; st = null; }
+  }
+  function onMove(ev){
+    if (!pts.has(ev.pointerId)) return;
+    pts.set(ev.pointerId, {x:ev.clientX, y:ev.clientY});
+    if (pinch && pts.size >= 2){ const [a, b] = [...pts.values()]; g.s = Math.max(1, Math.min(5, pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d)); clampPan(); zoomApply(false); return; }
+    if (!st) return;
+    const dx = ev.clientX - st.x, dy = ev.clientY - st.y;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) st.moved = true;
+    if (g.s > 1){ g.tx = st.tx + dx; g.ty = st.ty + dy; clampPan(); zoomApply(false); }
+    else if (Math.abs(dx) >= Math.abs(dy)) place(dx, false);
+    else if (dy > 0){ track().style.transform = `translateX(${-g.i * 100}%) translateY(${dy}px)`; lb().style.background = `rgba(0,0,0,${Math.max(.3, 1 - dy / 400)})`; }
+  }
+  function onUp(ev){
+    if (!pts.has(ev.pointerId)) return;
+    pts.delete(ev.pointerId);
+    if (pinch){ if (pts.size < 2){ pinch = null; if (g.s < 1.05) zoomReset(true); const r = [...pts.values()][0]; st = r ? {x:r.x, y:r.y, t:Date.now(), tx:g.tx, ty:g.ty, moved:true} : null; } return; }
+    if (!st) return;
+    const dx = ev.clientX - st.x, dy = ev.clientY - st.y, dt = Date.now() - st.t, s0 = st; st = null;
+    lb().style.background = '';
+    if (!s0.moved && dt < 300){
+      if (Date.now() - lastTap < 320){ lastTap = 0;
+        if (g.s > 1) zoomReset(true);
+        else { const r = $('#lb-stage').getBoundingClientRect(); g.s = 2.5; g.tx = (r.left + r.width / 2 - ev.clientX) * 1.5; g.ty = (r.top + r.height / 2 - ev.clientY) * 1.5; clampPan(); zoomApply(true); }
+      } else lastTap = Date.now();
+      return;
+    }
+    if (g.s > 1) return;
+    if (Math.abs(dx) >= Math.abs(dy)){
+      const fast = Math.abs(dx) / Math.max(dt, 1) > 0.5;
+      if ((Math.abs(dx) > 60 || (fast && Math.abs(dx) > 20))) go(dx < 0 ? 1 : -1); else place(0, true);
+    } else if (dy > 110) close(); else place(0, true);
+  }
+  function onCancel(ev){ pts.delete(ev.pointerId); pinch = null; st = null; lb().style.background = ''; if (g.s <= 1) place(0, true); }
+  const stage = $('#lb-stage');
+  stage.addEventListener('pointerdown', onDown); stage.addEventListener('pointermove', onMove);
+  stage.addEventListener('pointerup', onUp); stage.addEventListener('pointercancel', onCancel);
+  window.addEventListener('popstate', () => { if (!lb().hidden) close(true); });
+  document.addEventListener('keydown', ev => { if (lb().hidden) return; if (ev.key === 'ArrowRight') go(1); else if (ev.key === 'ArrowLeft') go(-1); else if (ev.key === 'Escape') close(); });
+  $('#lb-info').addEventListener('click', ev => {
+    ev.preventDefault(); const h = '#a-' + g.ids[g.i];
+    lb().hidden = true; track().innerHTML = '';
+    if (g.pushed){ g.pushed = false; location.replace(h); } else location.hash = h;
+  });
+  return {open, close, go, state:g};
+})();
 document.addEventListener('focusin', ev => {
   const q = ev.target.closest && ev.target.closest('.pick-q'); if (!q) return;
   const box = q.closest('.pick'); pickRender(box);

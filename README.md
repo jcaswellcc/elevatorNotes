@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 008.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 009.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -58,6 +58,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 009 | **Gallery:** swipe between photos with a "3 of 10" counter and arrow buttons. **Zoom:** pinch or double-tap, drag to look around. **Closing:** ×, phone Back or swipe down. Thumbnails on buildings, cars, controllers and procedures open the gallery, with a Details button for rename, share or remove |
 | 008 | **Picker:** type-to-search building and car picker (name, address, car, TSSA no.) on Capture, edit and callback cards. **GPS:** Nearby buildings first with distances; Set location to where I am on each building; Capture offers to save the spot for a building with no location; Latitude/Longitude columns in import. **Sites:** search box and Nearest first sort |
 | 007 | Unlinked callbacks, parts and notes get a Link to building or car picker right on the card (Open tab and Inbox), with Undo; the File under field is renamed Building or car |
 | 006 | Copy to building name button on the Address field; a building with a blank or N/A name is saved, and imported, under its address |
