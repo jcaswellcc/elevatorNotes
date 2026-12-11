@@ -197,7 +197,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '010';
+const BUILD = '011';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -476,6 +476,9 @@ function addrSearch(v){
     }
   }, 400);
 }
+// Address to building name: street part only, trailing direction shortened (Bay Street North -> Bay Street N)
+const DIRS = {north:'N', south:'S', east:'E', west:'W', northeast:'NE', northwest:'NW', southeast:'SE', southwest:'SW'};
+const streetName = a => String(a || '').split(',')[0].trim().replace(/\s+(north|south|east|west|northeast|northwest|southeast|southwest)\.?$/i, (m, d) => ' ' + DIRS[d.toLowerCase()]);
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const chev = '<span class="chev" aria-hidden="true">›</span>';
 const empty = (msg, btns='') => `<div class="empty"><div>${msg}</div>${btns}</div>`;
@@ -1194,13 +1197,14 @@ function planSheet(){
   const W = new Map(), wr = r => { if (!W.has(r.id)) W.set(r.id, JSON.parse(JSON.stringify(r))); return W.get(r.id); };
   const created = [], st = {nb:0, nu:0, nc:0, filled:0, skipped:0, badDates:0};
   const bBy = new Map(T('b').map(b => [b.name.trim().toLowerCase(), b]));
+  const aBy = new Map(T('b').filter(b => b.addr).map(b => [b.addr.trim().toLowerCase(), b]));
   const uBy = new Map(T('u').map(u => [u.bid + '|' + u.name.trim().toLowerCase(), u]));
   const cBy = new Map(T('c').map(c => [c.name.trim().toLowerCase(), c]));
   const isNew = r => created.includes(r);
   const fill = (r, f, v) => { if (!v) return r; if (isNew(r)){ r[f] = v; return r; } if (r[f]) return r; const w = wr(r); w[f] = v; return w; };
   for (const row of rows.slice(1)){
-    let bn = val(row, 'bname'); if (isNA(bn)) bn = val(row, 'addr'); if (!bn){ st.skipped++; continue; }
-    let b = bBy.get(bn.toLowerCase());
+    let bn = val(row, 'bname'), fromAddr = false; if (isNA(bn)){ bn = streetName(val(row, 'addr')); fromAddr = true; } if (!bn){ st.skipped++; continue; }
+    let b = bBy.get(bn.toLowerCase()) || (fromAddr ? aBy.get(val(row, 'addr').toLowerCase()) : null);
     if (!b){ b = {id:uid(), t:'b', name:bn}; created.push(b); st.nb++; }
     for (const [k, , , t, f] of IMPF) if (t === 'b' && k !== 'bname') b = fill(b, f, val(row, k));
     bBy.set(bn.toLowerCase(), b);
@@ -1441,7 +1445,7 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (a === 'reload'){ location.reload(); return; }
-  if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = ad; toast('Copied to building name'); return; }
+  if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = streetName(ad); toast('Copied to building name'); return; }
   if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
   if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
   if (a === 'sheet-go') return applySheet();
@@ -1626,7 +1630,7 @@ async function linkEntry(eid, target){
 }
 async function saveForm(){
   const box = $('#rf'), type = box.dataset.type, id = box.dataset.id, isNew = box.dataset.new === '1';
-  if (type === 'b'){ const nm = $('#f-name'), ad = $('#f-addr'); if (isNA(nm.value) && ad.value.trim()) nm.value = ad.value.trim(); }
+  if (type === 'b'){ const nm = $('#f-name'), ad = $('#f-addr'); if (isNA(nm.value) && ad.value.trim()) nm.value = streetName(ad.value); }
   const base = isNew ? {id, t:type} : JSON.parse(JSON.stringify(G(id)));
   if (isNew && type === 'u'){ base.bid = location.hash.split('-')[2]; }
   for (const f of SCHEMA[type].fields){
