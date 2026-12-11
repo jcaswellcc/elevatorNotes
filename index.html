@@ -197,7 +197,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '009';
+const BUILD = '010';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -379,7 +379,7 @@ const distTo = r => { const l = locOf(r); return l && POS ? distM(POS, l) : null
 function locHtml(b){
   const l = bLoc(b); if (!l) return '';
   const d = distTo(b);
-  return `<a href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}</a>${b.locAcc ? ` (± ${b.locAcc} m)` : ''}${d !== null ? ` · ${fmtDist(d)} from you` : ''}`;
+  return `<a href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lng.toFixed(5)}</a>${b.locSrc === 'address' ? ' (from the address)' : b.locAcc ? ` (± ${b.locAcc} m)` : ''}${d !== null ? ` · ${fmtDist(d)} from you` : ''}`;
 }
 function pickItems(){
   const out = [];
@@ -435,6 +435,46 @@ function locSuggest(){
   const r = G($('#e-att').value), b = r ? (r.t === 'b' ? r : r.t === 'u' ? G(r.bid) : null) : null;
   box.innerHTML = b && !bLoc(b) && POS && Date.now() - POS.t < 300000 && POS.acc <= 150
     ? `<div class="banner fhint">${esc(b.name)} has no saved location yet. <button type="button" class="btn" data-act="set-loc" data-id="${b.id}" style="margin-top:8px;min-height:40px">Save where I am now</button></div>` : '';
+}
+/* Address search as you type: Photon (OpenStreetMap data), needs signal */
+const PROV = {'Ontario':'ON', 'Quebec':'QC', 'Québec':'QC', 'British Columbia':'BC', 'Alberta':'AB', 'Manitoba':'MB', 'Saskatchewan':'SK', 'Nova Scotia':'NS', 'New Brunswick':'NB', 'Newfoundland and Labrador':'NL', 'Prince Edward Island':'PE', 'Northwest Territories':'NT', 'Nunavut':'NU', 'Yukon':'YT'};
+const AS = {t:0, ctl:null, res:[]};
+function fmtAddr(pp){
+  const l1 = pp.housenumber && pp.street ? pp.housenumber + ' ' + pp.street : (pp.street || pp.name || '');
+  const city = pp.city || pp.town || pp.village || pp.district || pp.county || '';
+  const st = pp.countrycode === 'CA' ? (PROV[pp.state] || pp.state || '') : (pp.state || '');
+  return [l1, city !== l1 ? city : '', [st, pp.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+}
+function addrBias(){
+  if (POS) return POS;
+  const ls = T('b').map(bLoc).filter(Boolean); if (!ls.length) return null;
+  return {lat:ls.reduce((a, l) => a + l.lat, 0) / ls.length, lng:ls.reduce((a, l) => a + l.lng, 0) / ls.length};
+}
+function addrSearch(v){
+  clearTimeout(AS.t); const box = $('#addr-sug'); if (!box) return;
+  const q = v.trim(); if (q.length < 4){ if (AS.ctl) AS.ctl.abort(); box.hidden = true; return; }
+  AS.t = setTimeout(async () => {
+    if (AS.ctl) AS.ctl.abort(); const ctl = AS.ctl = new AbortController();
+    box.hidden = false; box.innerHTML = '<div class="po-n">Searching…</div>';
+    const b = addrBias();
+    const u = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=6&lang=en' + (b ? '&lat=' + b.lat.toFixed(3) + '&lon=' + b.lng.toFixed(3) : '');
+    try {
+      const r = await fetch(u, {signal:ctl.signal}); if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); if (ctl !== AS.ctl || !$('#addr-sug')) return;
+      const seen = new Set();
+      AS.res = (j.features || []).map(f => {
+        const pp = f.properties || {}, c = (f.geometry || {}).coordinates || [];
+        const name = pp.name && pp.name !== pp.street && pp.name !== pp.city ? pp.name : '';
+        return {addr:fmtAddr(pp), name, lat:+c[1], lng:+c[0], kind:String(pp.osm_value || pp.type || '').replace(/_/g, ' ')};
+      }).filter(x => { const k = x.addr + '|' + x.name; if (!x.addr || seen.has(k)) return false; seen.add(k); return true; });
+      box.innerHTML = (AS.res.length ? AS.res.map((x, i) => `<button type="button" class="pick-opt" data-act="addr-opt" data-i="${i}"><span class="po-main"><span class="po-t">${esc(x.name || x.addr)}</span><span class="po-s">${esc(x.name ? x.addr : (x.kind === 'house' ? 'Street address' : x.kind))}</span></span></button>`).join('')
+        : '<div class="po-n">No matches. Keep typing, or enter the address yourself.</div>')
+        + '<div class="po-n" style="font-size:12px">Address search by Photon · © OpenStreetMap contributors</div>';
+    } catch(e){
+      if (e && e.name === 'AbortError') return;
+      box.innerHTML = '<div class="po-n">Address search is not available right now. It needs signal. You can type the address yourself.</div>';
+    }
+  }, 400);
 }
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const chev = '<span class="chev" aria-hidden="true">›</span>';
@@ -714,7 +754,7 @@ function fieldHtml(f, r){
   }
   if (f.d) return `<div><label for="${id}">${f.l}</label><input id="${id}" type="date" value="${esc(v)}"></div>`;
   if (f.a) return `<div><label for="${id}">${f.l}</label><textarea id="${id}" rows="${f.rows || 3}" placeholder="${esc(f.ph || '')}">${esc(v)}</textarea></div>`;
-  if (f.k === 'addr' && r.t === 'b') return `<div><label for="${id}">${f.l}</label><input id="${id}" type="text" value="${esc(v)}" autocomplete="off"><button type="button" class="btn block" data-act="addr-to-name" style="margin-top:8px">Copy to building name</button></div>`;
+  if (f.k === 'addr' && r.t === 'b') return `<div class="pick"><label for="${id}" style="margin:0">${f.l}</label><input id="${id}" type="text" value="${esc(v)}" autocomplete="off" placeholder="Start typing to search, e.g. 22 Bay St N Hamilton"><div id="addr-sug" class="pick-list" hidden></div><button type="button" class="btn block" data-act="addr-to-name" style="margin-top:8px">Copy to building name</button></div>`;
   return `<div><label for="${id}">${f.l}${f.req ? ' (required)' : ''}</label><input id="${id}" type="text" value="${esc(v)}" placeholder="${esc(f.ph || '')}" autocomplete="off"></div>`;
 }
 function vForm(type, r, isNew){
@@ -1377,6 +1417,13 @@ document.addEventListener('click', async ev => {
   const a = el.dataset.act;
   if (a === 'undo'){ const f = S.undo; S.undo = null; $('#toast').hidden = true; if (f){ await f(); toast('Undone'); } return; }
   if (a === 'pick'){ setPick('e-att', el.dataset.id); return; }
+  if (a === 'addr-opt'){
+    const x = AS.res[+el.dataset.i]; if (!x) return;
+    $('#f-addr').value = x.addr;
+    const nm = $('#f-name'), named = nm && isNA(nm.value) && x.name; if (named) nm.value = x.name;
+    S.formLoc = isFinite(x.lat) && isFinite(x.lng) ? {lat:x.lat, lng:x.lng, id:$('#rf').dataset.id} : null;
+    $('#addr-sug').hidden = true; toast(named ? 'Address and building name filled in' : 'Address filled in'); return;
+  }
   if (a === 'pick-opt'){ setPick(el.dataset.for, el.dataset.v); return; }
   if (a === 'pick-clear'){ setPick(el.dataset.for, ''); return; }
   if (a === 'site-sort'){
@@ -1388,7 +1435,7 @@ document.addEventListener('click', async ev => {
     toast('Getting your location…');
     const p = await getPos(true);
     if (!p){ toast('Location is not available. Check that location is on and allowed for this app.'); return; }
-    b.lat = +p.lat.toFixed(6); b.lng = +p.lng.toFixed(6); b.locAcc = p.acc; await saveRec(b);
+    b.lat = +p.lat.toFixed(6); b.lng = +p.lng.toFixed(6); b.locAcc = p.acc; b.locSrc = 'gps'; await saveRec(b);
     toast('Location saved for ' + b.name + ' (± ' + p.acc + ' m)' + (p.acc > 100 ? '. Accuracy is low; try again outside.' : ''));
     if ($('#e-locsug')) $('#e-locsug').innerHTML = ''; else render(true);
     return;
@@ -1462,6 +1509,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'ee-code'){ $('#ee-fhint').innerHTML = faultHint($('#ee-att').value, t.value); }
   if (t.id === 'q'){ S.q = t.value; $('#qres').innerHTML = searchHtml(); }
   if (t.id === 'lib-q') filt('#lib-list', t.value);
+  if (t.id === 'f-addr' && $('#addr-sug')){ S.formLoc = null; addrSearch(t.value); }
   if (t.id === 'site-q'){ S.siteQ = t.value; const w = t.value.trim().toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll('#site-list > a').forEach(n => n.hidden = !!w.length && !w.every(x => (n.dataset.t || '').includes(x))); }
   if (t.classList && t.classList.contains('pick-q')) pickRender(t.closest('.pick'));
   if (t.id === 'fault-q') filt('#fault-list', t.value);
@@ -1586,6 +1634,8 @@ async function saveForm(){
     else base[f.k] = $('#f-' + f.k).value.trim();
     if (f.req && !base[f.k]){ toast(f.l + ' is required'); $('#f-' + f.k).focus(); return; }
   }
+  if (type === 'b' && S.formLoc && S.formLoc.id === id && (!bLoc(base) || base.locSrc === 'address')){ base.lat = +S.formLoc.lat.toFixed(6); base.lng = +S.formLoc.lng.toFixed(6); base.locSrc = 'address'; delete base.locAcc; }
+  S.formLoc = null;
   await saveRec(base); toast('Saved'); location.hash = hrefOf(base);
 }
 async function saveEntryEdit(){
