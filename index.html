@@ -198,7 +198,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '013';
+const BUILD = '014';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -216,7 +216,7 @@ const hm  = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d
 const fmt = t => new Date(t).toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
 const nat = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), undefined, {numeric:true, sensitivity:'base'});
 
-const S = { siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
+const S = { gone:new Set(), siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
 const MEMPH = new Map();
 const PURL = new Map();
 /* ---------- native Android app: SQLite for records, plain files for photos and documents ---------- */
@@ -1114,6 +1114,7 @@ function render(keep){
       break;
     case 'edit': { const r = G(p[1]); if (r && SCHEMA[r.t]) v = vForm(r.t, JSON.parse(JSON.stringify(r)), false); break; }
   }
+  if (!v && S.gone.has(p[1]) && history.length > 1){ history.back(); return; }
   if (!v) v = page('Not found', empty('That record is gone.', '<a class="btn" href="#sites">Go to Sites</a>'), {tab:'sites', search:false});
   const y = window.scrollY;
   $('#app').innerHTML = `<header class="top">${v.back ? `<a class="iconbtn" href="${v.back}" aria-label="Back">${ICON.back}</a>` : ''}<h1>${esc(v.title)}</h1><span class="bld">BLD ${BUILD}</span>${v.search ? `<a class="iconbtn" href="#search" aria-label="Search">${ICON.search}</a>` : ''}</header><main>${S.updateReady ? '<div class="banner">A new version of Field Notes is ready. <button class="btn" data-act="reload" style="margin-top:8px">Reload now</button></div>' : ''}${v.body}</main>`;
@@ -1726,7 +1727,7 @@ document.addEventListener('click', async ev => {
     const id = el.dataset.id, r = attOwner(id); if (!r) return;
     const i = r.att.findIndex(x => x.id === id), meta = r.att[i], pr = await photoRec(id);
     r.att.splice(i, 1); await saveRec(r); await dbDel('photo', id); PURL.delete(id); TURL.delete(id);
-    location.hash = ownerHref(r);
+    location.replace(ownerHref(r));
     toast('Removed', async () => { if (pr) await dbPut('photo', pr); const r2 = G(r.id); if (r2){ (r2.att = r2.att || []).splice(i, 0, meta); await saveRec(r2); render(true); } });
     return;
   }
@@ -1739,7 +1740,7 @@ document.addEventListener('click', async ev => {
   if (a === 'save-entry') return saveEntry(el.dataset.par);
   if (a === 'pend-rm'){ const x = S.pend.splice(+el.dataset.i, 1)[0]; if (x && x.url) URL.revokeObjectURL(x.url); $('#e-pend').innerHTML = pendHtml(); return; }
   if (a === 'toggle'){ const e = G(el.dataset.id); if (e){ e.done = !e.done; await saveRec(e); render(true); if (e.done) toast(e.k === 'part' ? 'Marked received' : 'Marked done', async () => { const x = G(e.id); if (x){ x.done = false; await saveRec(x); render(true); } }); } return; }
-  if (a === 'lib'){ S.lib = el.dataset.k; location.hash = S.lib === 'p' ? '#lib-p' : '#lib-c'; return; }
+  if (a === 'lib'){ S.lib = el.dataset.k; location.replace(S.lib === 'p' ? '#lib-p' : '#lib-c'); return; }
   if (a === 'show-done'){ S.showDone = el.dataset.v === '1'; render(true); return; }
   if (a === 'step'){ const st = S.steps[el.dataset.p] || (S.steps[el.dataset.p] = {}); st[el.dataset.i] = el.checked; el.closest('li').classList.toggle('done', el.checked); return; }
   if (a === 'steps-reset'){ S.steps[el.dataset.p] = {}; render(true); return; }
@@ -1748,7 +1749,7 @@ document.addEventListener('click', async ev => {
   if (a === 'ee-ph-rm'){ const e = G($('#ee').dataset.id); e.ph = e.ph.filter(x => x !== el.dataset.p); await dbDel('photo', el.dataset.p); PURL.delete(el.dataset.p); TURL.delete(el.dataset.p); await saveRec(e); const box = $('#ee-files'); box.innerHTML = eeFilesHtml(e); hydrate(box); return; }
   if (a === 'del-ask'){ $('#del-box').hidden = false; el.hidden = true; return; }
   if (a === 'del-cancel'){ $('#del-box').hidden = true; document.querySelector('[data-act=del-ask]').hidden = false; return; }
-  if (a === 'del-do'){ const r = G(el.dataset.id); const back = r ? (r.t === 'e' ? (G(r.par) ? hrefOf(G(r.par)) : '#cap') : r.t === 'u' ? '#b-' + r.bid : r.t === 'b' ? '#sites' : r.t === 'c' ? '#lib-c' : '#lib-p') : '#sites'; const snap = await delRec(el.dataset.id); location.hash = back; if (snap) toast('Deleted', async () => { await restore(snap); render(true); }); return; }
+  if (a === 'del-do'){ const r = G(el.dataset.id); const back = r ? (r.t === 'e' ? (G(r.par) ? hrefOf(G(r.par)) : '#cap') : r.t === 'u' ? '#b-' + r.bid : r.t === 'b' ? '#sites' : r.t === 'c' ? '#lib-c' : '#lib-p') : '#sites'; S.gone.add(el.dataset.id); const snap = await delRec(el.dataset.id); location.replace(back); if (snap) toast('Deleted', async () => { await restore(snap); render(true); }); return; }
   if (a === 'export-json') return exportJson();
   if (a === 'export-md') return exportMd();
   if (a === 'share') return shareJson();
@@ -1909,14 +1910,14 @@ async function saveForm(){
   }
   if (type === 'b' && S.formLoc && S.formLoc.id === id && (!bLoc(base) || base.locSrc === 'address')){ base.lat = +S.formLoc.lat.toFixed(6); base.lng = +S.formLoc.lng.toFixed(6); base.locSrc = 'address'; delete base.locAcc; }
   S.formLoc = null;
-  await saveRec(base); toast('Saved'); location.hash = hrefOf(base);
+  await saveRec(base); toast('Saved'); location.replace(hrefOf(base));
 }
 async function saveEntryEdit(){
   const box = $('#ee'), e = G(box.dataset.id); if (!e) return;
   e.k = [...document.querySelectorAll('#ee [data-act=ee-kind]')].find(b => b.getAttribute('aria-pressed') === 'true').dataset.k;
   e.text = $('#ee-text').value.trim(); e.code = $('#ee-code').value.trim(); e.par = $('#ee-att').value;
   const at = new Date($('#ee-at').value).getTime(); if (!isNaN(at)) e.at = at;
-  await saveRec(e); toast('Saved'); location.hash = G(e.par) ? hrefOf(G(e.par)) : '#cap';
+  await saveRec(e); toast('Saved'); location.replace(G(e.par) ? hrefOf(G(e.par)) : '#cap');
 }
 
 /* ---------- start ---------- */
@@ -1926,6 +1927,14 @@ async function saveEntryEdit(){
     try { await NAT.open(); S.rec = await NAT.allRec(); reindex(); S.lastBackup = (await NAT.getMeta('lastBackup')) || 0; S.recent = (await NAT.getMeta('recent')) || []; setTimeout(() => NAT.mirror(), 3000); }
     catch(e){ S.mem = true; S.err = 'Could not open the app database: ' + (e && e.message || e); }
     document.addEventListener('visibilitychange', () => { if (document.hidden && NAT.pending) NAT.mirror(); });
+    const appP = plug('App');
+    try { if (appP && appP.addListener) appP.addListener('backButton', ev => {
+      if (!$('#lb').hidden){ GAL.close(); return; }
+      const open = [...document.querySelectorAll('.pick-list')].find(l => !l.hidden); if (open){ open.hidden = true; return; }
+      if (ev && ev.canGoBack){ history.back(); return; }
+      if (location.hash && location.hash !== '#cap'){ location.replace('#cap'); return; }
+      try { appP.minimizeApp(); } catch(e){}
+    }); } catch(e){}
     try { const k = localStorage.getItem('fn-kind'); if (k && KINDS[k]) S.kind = k; } catch(e){}
     render(); return;
   }

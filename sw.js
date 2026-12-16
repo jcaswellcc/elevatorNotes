@@ -1,5 +1,5 @@
-// Field Notes service worker, build 013
-const CACHE = 'field-notes-build-013';
+// Field Notes service worker, build 014
+const CACHE = 'field-notes-build-014';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
