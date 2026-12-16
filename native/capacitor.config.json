@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.jcaswellcc.fieldnotes",
+  "appName": "Field Notes",
+  "webDir": "www",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "CapacitorSQLite": { "androidIsEncryption": false }
+  }
+}

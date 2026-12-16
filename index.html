@@ -197,7 +197,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '011';
+const BUILD = '012';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -218,6 +218,253 @@ const nat = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), 
 const S = { siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
 const MEMPH = new Map();
 const PURL = new Map();
+/* ---------- native Android app: SQLite for records, plain files for photos and documents ---------- */
+const CAP = window.Capacitor;
+const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const plug = n => CAP && ((CAP.Plugins && CAP.Plugins[n]) || (CAP.registerPlugin ? CAP.registerPlugin(n) : null));
+const u8ToB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const u8cat = arr => { const out = new Uint8Array(arr.reduce((a, x) => a + x.length, 0)); let o = 0; for (const x of arr){ out.set(x, o); o += x.length; } return out; };
+const FOLDER_README = `Field Notes - automatic backup folder
+
+The Field Notes app writes this folder by itself. Nothing in it needs the app to read.
+
+data/fieldnotes.json          all buildings, cars, controllers, procedures and log entries (updated after every change)
+data/buildings-and-cars.csv   one row per car; opens in Excel; can be imported back into Field Notes
+data/fieldnotes.sqlite        copy of the app's database (opens in DB Browser for SQLite)
+data/history/                 one copy of fieldnotes.json per day, last 30 days
+files/                        every photo and document, filed by building and car
+backups/                      the two newest full backups (.zip), made about once a week
+exports/                      files you exported by hand
+
+To restore: Field Notes > Backup > Choose a backup file, and pick a .zip from backups/ (here or on Google Drive).
+Do not edit files in this folder: the app overwrites them.
+`;
+const NAT = {
+  db:'fieldnotes', fs:null, sql:null, files:new Map(), root:'FieldNotes', map:{}, st:{}, timer:0, busy:false, again:false, pending:false, dirs:new Set(),
+  async open(){
+    this.fs = plug('Filesystem'); this.sql = plug('CapacitorSQLite');
+    try { await this.sql.createConnection({database:this.db, version:1, encrypted:false, mode:'no-encryption', readonly:false}); }
+    catch(e){ if (!/exist/i.test(String(e && e.message || e))) throw e; }
+    try { await this.sql.open({database:this.db, readonly:false}); }
+    catch(e){ if (!/open/i.test(String(e && e.message || e))) throw e; }
+    await this.sql.execute({database:this.db, transaction:true, statements:
+      'CREATE TABLE IF NOT EXISTS rec (id TEXT PRIMARY KEY NOT NULL, t TEXT, upd INTEGER, json TEXT NOT NULL);\n' +
+      'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY NOT NULL, v TEXT);\n' +
+      'CREATE TABLE IF NOT EXISTS file (id TEXT PRIMARY KEY NOT NULL, ref TEXT, name TEXT, type TEXT, size INTEGER, ext TEXT, thumb INTEGER DEFAULT 0);'});
+    (await this.q('SELECT * FROM file')).forEach(f => this.files.set(f.id, f));
+    this.root = (await this.getMeta('mirrorRoot')) || 'FieldNotes';
+    this.map = (await this.getMeta('mirrorMap')) || {};
+    this.st = (await this.getMeta('mirrorStatus')) || {};
+    try { const p = await this.fs.checkPermissions(); if (p && p.publicStorage && p.publicStorage !== 'granted') await this.fs.requestPermissions(); } catch(e){}
+  },
+  async q(statement, values = []){ const r = await this.sql.query({database:this.db, statement, values}); return (r && r.values) || []; },
+  run(statement, values = []){ return this.sql.run({database:this.db, statement, values, transaction:true}); },
+  async allRec(){ return (await this.q('SELECT json FROM rec')).map(x => JSON.parse(x.json)); },
+  async getMeta(k){ const r = await this.q('SELECT v FROM meta WHERE k = ?', [k]); try { return r.length ? JSON.parse(r[0].v) : undefined; } catch(e){ return undefined; } },
+  setMeta(k, v){ return this.run('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', [k, JSON.stringify(v)]); },
+  bPath(f){ return 'blobs/' + f.id + '.' + f.ext; },
+  tPath(f){ return 'thumbs/' + f.id + '.jpg'; },
+  async writeBlob(path, blob, directory = 'DATA'){
+    const CH = 3 * 1024 * 1024;
+    if (!blob.size){ await this.fs.writeFile({path, data:'', directory, encoding:'utf8', recursive:true}); return; }
+    for (let o = 0; o < blob.size; o += CH){
+      const data = await toB64(blob.slice(o, o + CH));
+      if (o === 0) await this.fs.writeFile({path, data, directory, recursive:true});
+      else await this.fs.appendFile({path, data, directory});
+    }
+  },
+  async uri(path, directory = 'DATA'){ return (await this.fs.getUri({path, directory})).uri; },
+  async url(path){ return CAP.convertFileSrc(await this.uri(path)); },
+  async put(s, v){
+    if (s === 'rec'){ await this.run('INSERT OR REPLACE INTO rec (id, t, upd, json) VALUES (?, ?, ?, ?)', [v.id, v.t, v.upd || 0, JSON.stringify(v)]); return this.dirty(); }
+    if (s === 'meta') return this.setMeta(v.k, v.v);
+    if (s === 'photo'){
+      const old = this.files.get(v.id), type = (v.blob && v.blob.type) || v.type || (old && old.type) || 'application/octet-stream';
+      const f = {id:v.id, ref:v.ref || (old && old.ref) || '', name:v.name || (old && old.name) || v.id, type, size:v.blob ? v.blob.size : (old ? old.size : 0),
+        ext:old ? old.ext : extFor({name:v.name && v.name !== v.id ? v.name : '', type}), thumb:old ? old.thumb : 0};
+      if (v.blob) await this.writeBlob(this.bPath(f), v.blob);
+      if (v.thumb){ await this.writeBlob(this.tPath(f), v.thumb); f.thumb = 1; }
+      await this.run('INSERT OR REPLACE INTO file (id, ref, name, type, size, ext, thumb) VALUES (?, ?, ?, ?, ?, ?, ?)', [f.id, f.ref, f.name, f.type, f.size, f.ext, f.thumb]);
+      this.files.set(f.id, f); return this.dirty();
+    }
+  },
+  async del(s, id){
+    if (s === 'rec'){ await this.run('DELETE FROM rec WHERE id = ?', [id]); return this.dirty(); }
+    if (s === 'meta') return this.run('DELETE FROM meta WHERE k = ?', [id]);
+    if (s === 'photo'){
+      const f = this.files.get(id); if (!f) return;
+      this.files.delete(id);
+      for (const path of [this.bPath(f), this.tPath(f)]) try { await this.fs.deleteFile({path, directory:'DATA'}); } catch(e){}
+      await this.run('DELETE FROM file WHERE id = ?', [id]); return this.dirty();
+    }
+  },
+  async clear(){
+    for (const f of this.files.values()) for (const path of [this.bPath(f), this.tPath(f)]) try { await this.fs.deleteFile({path, directory:'DATA'}); } catch(e){}
+    this.files.clear();
+    await this.sql.execute({database:this.db, transaction:true, statements:'DELETE FROM rec;\nDELETE FROM file;'});
+    this.dirty();
+  },
+  async blob(id){ const f = this.files.get(id); if (!f) return null; const b = await (await fetch(await this.url(this.bPath(f)))).blob(); return b.type === f.type ? b : new Blob([b], {type:f.type}); },
+  async rec(id){ const f = this.files.get(id); if (!f) return null; const blob = await this.blob(id); return blob ? {id, ref:f.ref, name:f.name, type:f.type, blob} : null; },
+  list(){ return [...this.files.values()].map(f => ({id:f.id, ref:f.ref, name:f.name, type:f.type, blob:null})); },
+  async photoURL(id){ const f = this.files.get(id); return f ? this.url(this.bPath(f)) : ''; },
+  async thumbURL(id){
+    const f = this.files.get(id); if (!f) return '';
+    if (f.thumb) return this.url(this.tPath(f));
+    if (!/^image\//.test(f.type)) return '';
+    const th = await resize(await this.blob(id), 320, 0.7);
+    if (!th) return this.url(this.bPath(f));
+    await this.writeBlob(this.tPath(f), th); f.thumb = 1;
+    await this.run('UPDATE file SET thumb = 1 WHERE id = ?', [id]);
+    return this.url(this.tPath(f));
+  },
+  async openFile(id){
+    const f = this.files.get(id); if (!f){ toast('That file is not on this phone'); return; }
+    try { await plug('FileOpener').open({filePath:await this.uri(this.bPath(f)), contentType:f.type, openWithDefault:false}); }
+    catch(e){ toast('No app on this phone can open this file. Try Share instead.'); }
+  },
+  async share(id){
+    const f = this.files.get(id); if (!f) return;
+    try { await plug('Share').share({title:f.name, files:[await this.uri(this.bPath(f))]}); } catch(e){ if (!/cancel/i.test(String(e && e.message || e))) toast('Could not share this file'); }
+  },
+  /* the readable FieldNotes folder in Documents, kept up to date for FolderSync */
+  dirty(){ this.pending = true; clearTimeout(this.timer); this.timer = setTimeout(() => this.mirror(), 8000); },
+  safe(s){ return String(s || '').replace(/[\\\/:*?"<>|#%]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Untitled'; },
+  paths(){
+    const out = {}, used = new Set();
+    const dirOf = r => !r ? 'Inbox' : r.t === 'b' ? this.safe(r.name) : r.t === 'u' ? this.safe(G(r.bid) ? G(r.bid).name : 'No building') + '/' + this.safe(r.name)
+      : r.t === 'c' ? 'Controllers/' + this.safe(r.name) : r.t === 'p' ? 'Procedures/' + this.safe(r.title) : 'Other';
+    const put = (dir, name, id) => {
+      const f = this.files.get(id); if (!f) return;
+      const base = this.safe(String(name || 'File').replace(/\.[a-z0-9]{1,5}$/i, '')); let n = base + '.' + f.ext, i = 2;
+      while (used.has((dir + '/' + n).toLowerCase())) n = base + ' (' + (i++) + ').' + f.ext;
+      used.add((dir + '/' + n).toLowerCase()); out[id] = dir + '/' + n;
+    };
+    for (const r of S.rec){
+      if (r.t === 'e'){
+        const d = dirOf(G(r.par)) + '/Log', when = ymd(r.at) + ' ' + hm(r.at).replace(':', '');
+        (r.ph || []).forEach((p, i) => put(d, when + ' ' + KINDS[r.k].l + (r.ph.length > 1 ? ' ' + (i + 1) : ''), p));
+        (r.att || []).forEach(a => put(d, when + ' ' + a.name, a.id));
+      } else (r.att || []).forEach(a => put(dirOf(r), a.name, a.id));
+    }
+    return out;
+  },
+  async mkdirFor(path){ const d = path.split('/').slice(0, -1).join('/'); if (!d || this.dirs.has(d)) return; try { await this.fs.mkdir({path:d, directory:'DOCUMENTS', recursive:true}); } catch(e){} this.dirs.add(d); },
+  async text(path, s){ await this.mkdirFor(path); await this.fs.writeFile({path, data:s, directory:'DOCUMENTS', encoding:'utf8', recursive:true}); },
+  csv(){
+    const cols = ['Building', 'Address', 'Site contact', 'Access', 'Machine room', 'Latitude', 'Longitude', 'Car', 'TSSA device no.', 'Controller', 'Status', 'Drive', 'Door operator', 'Machine', 'Capacity', 'Speed', 'Floors served', 'Serial / job no.', 'Last service', 'Next inspection due', 'Unit notes'];
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = [cols.map(q).join(',')];
+    for (const b of T('b').sort(nat('name'))){
+      const bc = [b.name, b.addr, b.contact, b.access, b.room, b.lat, b.lng];
+      const us = T('u').filter(u => u.bid === b.id).sort(nat('name'));
+      if (!us.length) rows.push([...bc, ...Array(14).fill('')].map(q).join(','));
+      for (const u of us) rows.push([...bc, u.name, u.dev, (G(u.cid) || {}).name, u.status, u.drive, u.door, u.machine, u.cap, u.speed, u.floors, u.serial, u.lastSvc, u.nextInsp, u.notes].map(q).join(','));
+    }
+    return '﻿' + rows.join('\r\n') + '\r\n';
+  },
+  async prune(dir, re, keep){
+    try {
+      const ls = (await this.fs.readdir({path:dir, directory:'DOCUMENTS'})).files.map(x => typeof x === 'string' ? x : x.name).filter(n => re.test(n)).sort();
+      for (const n of ls.slice(0, Math.max(0, ls.length - keep))) try { await this.fs.deleteFile({path:dir + '/' + n, directory:'DOCUMENTS'}); } catch(e){}
+    } catch(e){}
+  },
+  async mirror(force){
+    if (this.busy){ this.again = true; return; }
+    this.busy = true; this.pending = false; clearTimeout(this.timer);
+    const st = this.st, D = 'DOCUMENTS';
+    try {
+      const data = JSON.stringify({app:'field-notes', build:BUILD, format:2, exported:new Date().toISOString(), rec:S.rec, files:[...this.files.values()]}, null, 1);
+      try { await this.text(this.root + '/data/fieldnotes.json', data); }
+      catch(e){
+        if (this.root !== 'FieldNotes') throw e;
+        // a folder left by an earlier install of the app cannot be overwritten, so start a new one
+        this.root = 'FieldNotes-' + ymd(Date.now()); this.map = {}; this.dirs.clear(); st.moved = true; st.readme = 0; st.histDay = ''; st.fullAt = 0;
+        await this.setMeta('mirrorRoot', this.root);
+        await this.text(this.root + '/data/fieldnotes.json', data);
+      }
+      const R = this.root;
+      await this.text(R + '/data/buildings-and-cars.csv', this.csv());
+      if (!st.readme){ await this.text(R + '/README.txt', FOLDER_README); st.readme = 1; }
+      try {
+        const u = await this.sql.getUrl({database:this.db});
+        if (u && u.url){ try { await this.fs.deleteFile({path:R + '/data/fieldnotes.sqlite', directory:D}); } catch(e){} await this.fs.copy({from:u.url, to:R + '/data/fieldnotes.sqlite', toDirectory:D}); }
+      } catch(e){}
+      const want = this.paths(), keep = new Set(Object.values(want));
+      for (const [id, rel] of Object.entries(want)){
+        if (this.map[id] === rel) continue;
+        const f = this.files.get(id), dest = R + '/files/' + rel;
+        await this.mkdirFor(dest);
+        try { await this.fs.deleteFile({path:dest, directory:D}); } catch(e){}
+        await this.fs.copy({from:this.bPath(f), directory:'DATA', to:dest, toDirectory:D});
+        if (this.map[id] && !keep.has(this.map[id])) try { await this.fs.deleteFile({path:R + '/files/' + this.map[id], directory:D}); } catch(e){}
+        this.map[id] = rel;
+      }
+      for (const id of Object.keys(this.map)) if (!want[id]){
+        if (!keep.has(this.map[id])) try { await this.fs.deleteFile({path:R + '/files/' + this.map[id], directory:D}); } catch(e){}
+        delete this.map[id];
+      }
+      await this.setMeta('mirrorMap', this.map);
+      const day = ymd(Date.now());
+      if (st.histDay !== day){ await this.text(R + '/data/history/' + day + '.json', data); st.histDay = day; await this.prune(R + '/data/history', /\.json$/, 30); }
+      if ((force || !st.fullAt || Date.now() - st.fullAt > 7 * 864e5) && S.rec.length){
+        await buildBackup(R + '/backups/field-notes-backup_build-' + BUILD + '_' + stamp() + '.zip');
+        st.fullAt = Date.now(); S.lastBackup = st.fullAt; await this.setMeta('lastBackup', S.lastBackup);
+        await this.prune(R + '/backups', /^field-notes-backup.*\.zip$/, 2);
+      }
+      st.at = Date.now(); st.ok = true; st.err = ''; st.files = Object.keys(this.map).length;
+    } catch(e){ st.ok = false; st.err = String(e && e.message || e); st.errAt = Date.now(); }
+    finally {
+      try { await this.setMeta('mirrorStatus', st); } catch(e){}
+      this.busy = false;
+      const box = $('#nat-status'); if (box) box.innerHTML = natStatusHtml();
+      if (this.again){ this.again = false; this.dirty(); }
+    }
+  },
+  async zip(path, files){
+    const D = 'DOCUMENTS', enc = new TextEncoder(), cds = []; let off = 0, count = 0;
+    const n = new Date(), dt = ((n.getFullYear() - 1980) << 9) | ((n.getMonth() + 1) << 5) | n.getDate(), tm = (n.getHours() << 11) | (n.getMinutes() << 5) | (n.getSeconds() >> 1);
+    await this.mkdirFor(path);
+    await this.fs.writeFile({path, data:'', directory:D, encoding:'utf8', recursive:true});
+    const app = async u8 => { const CH = 3 * 1024 * 1024; for (let o = 0; o < u8.length; o += CH) await this.fs.appendFile({path, data:u8ToB64(u8.subarray(o, o + CH)), directory:D}); };
+    for (const f of files){
+      const d = typeof f.data === 'function' ? await f.data() : f.data; if (!d) continue;
+      const u = d instanceof Blob ? new Uint8Array(await d.arrayBuffer()) : d;
+      const nm = enc.encode(f.name), crc = crc32(u), sz = u.length;
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, tm, true); lh.setUint16(12, dt, true); lh.setUint32(14, crc, true); lh.setUint32(18, sz, true); lh.setUint32(22, sz, true);
+      lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+      await app(u8cat([new Uint8Array(lh.buffer), nm])); await app(u);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, tm, true); ch.setUint16(14, dt, true); ch.setUint32(16, crc, true); ch.setUint32(20, sz, true); ch.setUint32(24, sz, true);
+      ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+      cds.push(new Uint8Array(ch.buffer), nm); off += 30 + nm.length + sz; count++;
+    }
+    const cd = u8cat(cds), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, count, true); end.setUint16(10, count, true); end.setUint32(12, cd.length, true); end.setUint32(16, off, true);
+    await app(u8cat([cd, new Uint8Array(end.buffer)]));
+    return {nativePath:path, uri:await this.uri(path, D)};
+  }
+};
+function natStatusHtml(){
+  const st = NAT.st;
+  return `<p style="margin:0"><b>Backup folder:</b> Documents/${esc(NAT.root)}</p>
+    <p class="muted" style="margin:0">Last updated: ${st.at ? esc(fmt(st.at)) : 'not yet'}${NAT.pending ? ' · changes waiting to be copied' : ''}<br>Last full backup (.zip): ${st.fullAt ? esc(fmt(st.fullAt)) : 'not yet'}<br>${st.files || 0} photos and documents in the folder</p>
+    ${st.ok === false ? `<div class="banner bad">The last automatic backup failed: ${esc(st.err)}. Tap Back up now to try again.</div>` : ''}
+    ${st.moved ? `<div class="banner">This install of Field Notes cannot write to the FieldNotes folder left by an earlier install, so it now uses Documents/${esc(NAT.root)}. Point FolderSync at this folder.</div>` : ''}
+    <button class="btn primary block" data-act="nat-backup">Back up now</button>
+    <details><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">Copy this folder to Google Drive with FolderSync</summary>
+      <ol style="margin:4px 0 0;padding-left:20px;display:grid;gap:6px">
+        <li>Install FolderSync from the Play Store and open it.</li>
+        <li>Add an account: Google Drive, and sign in.</li>
+        <li>Add a folder pair. Local folder: Documents/${esc(NAT.root)}. Remote folder: a new Google Drive folder called Field Notes.</li>
+        <li>Sync direction: to the remote (Google Drive) folder. Turn on instant sync, and add a daily schedule as a safety net.</li>
+        <li>Leave deleting files on Google Drive turned off, so a mistake on the phone is never copied to Drive.</li>
+      </ol></details>`;
+}
+
 
 /* ---------- storage (IndexedDB) ---------- */
 const IDB = {
@@ -242,18 +489,20 @@ const IDB = {
 };
 async function dbPut(s, v){
   if (S.mem){ if (s === 'photo') MEMPH.set(v.id, v); return; }
-  try { await IDB.put(s, v); } catch(e){ S.err = 'Could not save to this phone: ' + (e && e.message || e); toast(S.err); }
+  try { if (NATIVE) await NAT.put(s, v); else await IDB.put(s, v); } catch(e){ S.err = 'Could not save to this phone: ' + (e && e.message || e); toast(S.err); }
 }
-async function dbDel(s, id){ if (S.mem){ if (s === 'photo') MEMPH.delete(id); return; } try { await IDB.del(s, id); } catch(e){} }
-async function photoRec(id){ if (S.mem) return MEMPH.get(id) || null; try { return await IDB.get('photo', id); } catch(e){ return null; } }
-async function allPhotos(){ if (S.mem) return [...MEMPH.values()]; try { return await IDB.all('photo'); } catch(e){ return []; } }
+async function dbDel(s, id){ if (S.mem){ if (s === 'photo') MEMPH.delete(id); return; } try { if (NATIVE) await NAT.del(s, id); else await IDB.del(s, id); } catch(e){} }
+async function photoRec(id){ if (S.mem) return MEMPH.get(id) || null; try { return NATIVE ? await NAT.rec(id) : await IDB.get('photo', id); } catch(e){ return null; } }
+async function allPhotos(){ if (S.mem) return [...MEMPH.values()]; if (NATIVE) return NAT.list(); try { return await IDB.all('photo'); } catch(e){ return []; } }
 async function photoURL(id){
   if (PURL.has(id)) return PURL.get(id);
+  if (NATIVE && !S.mem){ const u = await NAT.photoURL(id).catch(() => ''); if (u) PURL.set(id, u); return u; }
   const p = await photoRec(id); if (!p) return '';
   const u = URL.createObjectURL(p.blob); PURL.set(id, u); return u;
 }
 const TURL = new Map();
 function thumbURL(id){
+  if (!TURL.has(id) && NATIVE && !S.mem) TURL.set(id, NAT.thumbURL(id).catch(() => ''));
   if (!TURL.has(id)) TURL.set(id, (async () => {
     const p = await photoRec(id); if (!p) return '';
     let th = p.thumb;
@@ -802,6 +1051,7 @@ function vData(){
       <div><b>${n('c')}</b><span>Controllers</span></div><div><b>${n('p')}</b><span>Procedures</span></div>
       <div><b>${n('e')}</b><span>Log entries</span></div><div><b>${photos}</b><span>Entry photos</span></div><div><b>${atts}</b><span>Attachments</span></div></div>
       <p class="muted" style="margin:12px 0 0">Last full backup: ${S.lastBackup ? esc(fmt(S.lastBackup)) : 'never'}<br><span id="usage"></span></p></div>
+    ${NATIVE ? `<h2 class="sec">Automatic backups</h2><div class="card form" id="nat-status">${natStatusHtml()}</div>` : ''}
     <h2 class="sec">Export</h2>
     <div class="card form">
       <button class="btn primary block" data-act="export-json">Export full backup (.zip)</button>
@@ -825,7 +1075,8 @@ function vData(){
     </div>
     <h2 class="sec">This phone</h2>
     <div class="card form">
-      <p class="muted" style="margin:0">Offline use: ${S.sw ? '<b>ready</b>, the app is cached on this phone.' : 'not set up in this view. Open the installed copy for offline use.'}<br>Storage protected from automatic clearing: ${S.persisted === null ? 'unknown' : S.persisted ? '<b>yes</b>' : 'not guaranteed, so back up regularly'}</p>
+      ${NATIVE ? '<p class="muted" style="margin:0">Your notes are stored inside the Field Notes app on this phone (SQLite database, with photos and documents as plain files), not in Chrome. Clearing Chrome does not affect them.</p>' : ''}
+      <p class="muted" style="margin:0" ${NATIVE ? 'hidden' : ''}>Offline use: ${S.sw ? '<b>ready</b>, the app is cached on this phone.' : 'not set up in this view. Open the installed copy for offline use.'}<br>Storage protected from automatic clearing: ${S.persisted === null ? 'unknown' : S.persisted ? '<b>yes</b>' : 'not guaranteed, so back up regularly'}</p>
       ${S.installEv ? '<button class="btn block" data-act="install">Add to home screen</button>' : ''}
       ${hasEx ? '<button class="btn block" data-act="rm-sample">Remove example data</button>' : '<button class="btn block" data-act="sample">Load example data</button>'}
       <button class="btn danger block" data-act="clear-ask">Erase everything on this phone</button>
@@ -923,7 +1174,8 @@ async function saveEntry(par){
 /* ---------- export ---------- */
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(b){ let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; }
-async function makeZip(files){
+async function makeZip(files, name){
+  if (NATIVE && !S.mem) return NAT.zip(name && name.includes('/') ? name : NAT.root + '/exports/' + (name || 'export_' + stamp() + '.zip'), files);
   const enc = new TextEncoder(), parts = [], cds = []; let off = 0;
   const n = new Date(), dt = ((n.getFullYear() - 1980) << 9) | ((n.getMonth() + 1) << 5) | n.getDate(), tm = (n.getHours() << 11) | (n.getMinutes() << 5) | (n.getSeconds() >> 1);
   for (const f of files){
@@ -947,7 +1199,16 @@ async function makeZip(files){
   return new Blob([...parts, ...cds, new Uint8Array(end.buffer)], {type:'application/zip'});
 }
 function stamp(){ const n = new Date(); return ymd(n) + '_' + pad(n.getHours()) + pad(n.getMinutes()); }
-async function saveFile(name, blob){
+async function saveFile(name, blob, o = {}){
+  if (NATIVE && !S.mem){
+    try {
+      let out = blob && blob.nativePath ? blob : null;
+      if (!out){ const path = NAT.root + '/exports/' + name; await NAT.mkdirFor(path); await NAT.writeBlob(path, blob, 'DOCUMENTS'); out = {nativePath:path, uri:await NAT.uri(path, 'DOCUMENTS')}; }
+      toast('Saved to Documents/' + out.nativePath);
+      if (!o.noShare) try { await plug('Share').share({title:name, files:[out.uri]}); } catch(e){}
+      return true;
+    } catch(e){ toast('Could not save: ' + (e && e.message || e)); return false; }
+  }
   let d = null;
   try { d = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch(e){}
   if (d){
@@ -1013,7 +1274,7 @@ function vAtt(id){
   return page(a.name, `
     ${img ? `<img class="full" src="${BLANK}" data-ph="${a.id}" data-act="lb" data-set="r:${r.id}" alt="${esc(a.name)}">` : `<div class="card docbig"><span class="disp">${esc(extLabel(a))}</span><div style="min-width:0"><div class="t">${esc(a.name)}</div><div class="muted">${fmtSize(a.size || 0)}</div></div></div>`}
     <div class="card form">
-      <button class="btn primary block" data-act="att-open" data-id="${id}">${img ? 'Save a copy to the phone' : 'Open (saves to Downloads)'}</button>
+      <button class="btn primary block" data-act="att-open" data-id="${id}">${NATIVE ? 'Open in another app' : img ? 'Save a copy to the phone' : 'Open (saves to Downloads)'}</button>
       <button class="btn block" data-act="att-share" data-id="${id}" id="att-share" hidden>Share or open in another app</button>
       <div><label for="att-name">Name</label><input id="att-name" type="text" value="${esc(a.name)}" autocomplete="off"></div>
       <button class="btn block" data-act="att-rename" data-id="${id}">Save name</button>
@@ -1024,6 +1285,7 @@ function vAtt(id){
 }
 async function prepShare(id){
   S.shareFile = null;
+  if (NATIVE){ const b = $('#att-share'); if (b) b.hidden = false; return; }
   const r = attOwner(id), a = r && r.att.find(x => x.id === id), p = await photoRec(id);
   if (!a || !p) return;
   try {
@@ -1253,18 +1515,19 @@ async function applySheet(){
   toast(`Imported ${st.nb} buildings and ${st.nu} cars`, async () => { await removeIds(created.map(r => r.id)); await restore(snap); render(true); });
 }
 function canShareZip(){ try { return !!(navigator.share && navigator.canShare && navigator.canShare({files:[new File(['x'], 'x.zip', {type:'application/zip'})]})); } catch(e){ return false; } }
-async function buildBackup(){
+async function buildBackup(name){
   const photos = await allPhotos();
-  const idx = photos.map(p => ({id:p.id, ref:p.ref, name:p.name || p.id, type:p.blob.type || p.type || 'application/octet-stream', file:(/^image\//.test(p.blob.type || '') ? 'photos/' : 'files/') + p.id + '.' + extFor(p)}));
+  const idx = photos.map(p => { const type = (p.blob && p.blob.type) || p.type || 'application/octet-stream'; return {id:p.id, ref:p.ref, name:p.name || p.id, type, file:(/^image\//.test(type) ? 'photos/' : 'files/') + p.id + '.' + extFor({name:p.name, type})}; });
   const files = [{name:'backup.json', data:new TextEncoder().encode(JSON.stringify({app:'field-notes', build:BUILD, format:2, exported:new Date().toISOString(), rec:S.rec, photos:idx}, null, 1))}];
-  photos.forEach((p, i) => files.push({name:idx[i].file, data:p.blob}));
-  return makeZip(files);
+  photos.forEach((p, i) => files.push({name:idx[i].file, data:p.blob || (() => NAT.blob(p.id))}));
+  return makeZip(files, name);
 }
 async function markBackup(){ S.lastBackup = Date.now(); await dbPut('meta', {k:'lastBackup', v:S.lastBackup}); }
 async function exportJson(){
   toast('Preparing backup…');
-  const blob = await buildBackup();
-  if (await saveFile('field-notes-backup_build-' + BUILD + '_' + stamp() + '.zip', blob)){ await markBackup(); render(true); }
+  const name = 'field-notes-backup_build-' + BUILD + '_' + stamp() + '.zip';
+  const blob = await buildBackup(name);
+  if (await saveFile(name, blob)){ await markBackup(); render(true); }
 }
 async function shareJson(){
   const blob = await buildBackup();
@@ -1286,7 +1549,7 @@ async function exportMd(){
   const q = s => JSON.stringify(String(s == null ? '' : s));
   const phBlobs = await allPhotos(), fnm = {}, usedA = new Set();
   for (const p of phBlobs){
-    let n = (p.name && p.name !== p.id) ? safe(p.name.replace(/\.[a-z0-9]{1,5}$/i, '')) + '.' + extFor(p) : p.id + '.' + extOf(p.blob);
+    let n = (p.name && p.name !== p.id) ? safe(p.name.replace(/\.[a-z0-9]{1,5}$/i, '')) + '.' + extFor({name:p.name, type:(p.blob && p.blob.type) || p.type}) : p.id + '.' + extOf(p.blob || p);
     while (usedA.has(n.toLowerCase())) n = p.id.slice(-4) + ' ' + n;
     usedA.add(n.toLowerCase()); fnm[p.id] = n;
   }
@@ -1329,13 +1592,14 @@ async function exportMd(){
   const inbox = S.rec.filter(e => e.t === 'e' && !G(e.par)).sort((a, b) => b.at - a.at);
   add('.', 'Inbox', head('inbox', '') + '\n# Inbox\n' + (inbox.length ? '\n' + inbox.map(entryMd).join('\n') + '\n' : '\nEmpty.\n'));
   add('.', 'README', '# Field Notes export\n\nBuild ' + BUILD + ' · exported ' + ymd(Date.now()) + ' ' + hm(Date.now()) + '\n\nUnzip into an Obsidian vault. Buildings link to units, units link to controllers, controllers link to procedures. Photos are in Attachments.\n');
-  for (const p of phBlobs) files.push({name:'Attachments/' + fnm[p.id], data:p.blob});
-  await saveFile('field-notes-obsidian_build-' + BUILD + '_' + stamp() + '.zip', await makeZip(files));
+  for (const p of phBlobs) files.push({name:'Attachments/' + fnm[p.id], data:p.blob || (() => NAT.blob(p.id))});
+  const zn = 'field-notes-obsidian_build-' + BUILD + '_' + stamp() + '.zip';
+  await saveFile(zn, await makeZip(files, zn));
 }
 
 /* ---------- import / sample / wipe ---------- */
 async function wipe(){
-  if (!S.mem){ try { await IDB.clear('rec'); await IDB.clear('photo'); } catch(e){} }
+  if (!S.mem){ try { if (NATIVE) await NAT.clear(); else { await IDB.clear('rec'); await IDB.clear('photo'); } } catch(e){} }
   MEMPH.clear(); PURL.forEach(u => URL.revokeObjectURL(u)); PURL.clear(); S.rec = []; S.pend = []; S.steps = {}; reindex(); TURL.clear();
 }
 async function readZip(file){
@@ -1387,7 +1651,8 @@ async function applyImport(mode){
   const d = S.imp; if (!d) return;
   if (mode === 'replace' && realCount() > 0){
     toast('Saving a safety copy of this phone first…');
-    const ok = await saveFile('field-notes-before-restore_build-' + BUILD + '_' + stamp() + '.zip', await buildBackup());
+    const sn = 'field-notes-before-restore_build-' + BUILD + '_' + stamp() + '.zip';
+    const ok = await saveFile(sn, await buildBackup(sn), {noShare:true});
     if (!ok){ toast('Restore cancelled. The safety copy was not saved.'); return; }
     await markBackup();
   }
@@ -1450,6 +1715,9 @@ document.addEventListener('click', async ev => {
   if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
   if (a === 'sheet-go') return applySheet();
   if (a === 'more'){ const k = el.dataset.k, st = +el.dataset.s; S.more[k] = shown(k, st) + st; render(true); return; }
+  if (a === 'att-open' && NATIVE){ await NAT.openFile(el.dataset.id); return; }
+  if (a === 'att-share' && NATIVE){ await NAT.share(el.dataset.id); return; }
+  if (a === 'nat-backup'){ toast('Backing up…'); await NAT.mirror(true); toast(NAT.st.ok ? 'Backup done' : 'Backup failed: ' + NAT.st.err); render(true); return; }
   if (a === 'att-open'){ const id = el.dataset.id, r = attOwner(id), at = r && r.att.find(x => x.id === id), pr = await photoRec(id); if (!at || !pr){ toast('That file is not on this phone'); return; } await saveFile(attFileName(at), pr.blob); return; }
   if (a === 'att-share'){ if (!S.shareFile) return; try { await navigator.share({files:[S.shareFile], title:S.shareFile.name}); } catch(e){ if (e && e.name !== 'AbortError') toast('Could not share this file'); } return; }
   if (a === 'att-rename'){ const id = el.dataset.id, r = attOwner(id), nm = $('#att-name').value.trim(); if (!r || !nm){ toast('Type a name first'); return; } r.att.find(x => x.id === id).name = nm; await saveRec(r); const pr = await photoRec(id); if (pr){ pr.name = nm; await dbPut('photo', pr); } toast('Renamed'); render(true); return; }
@@ -1652,6 +1920,13 @@ async function saveEntryEdit(){
 
 /* ---------- start ---------- */
 (async function start(){
+  if (NATIVE){
+    try { await NAT.open(); S.rec = await NAT.allRec(); reindex(); S.lastBackup = (await NAT.getMeta('lastBackup')) || 0; S.recent = (await NAT.getMeta('recent')) || []; setTimeout(() => NAT.mirror(), 3000); }
+    catch(e){ S.mem = true; S.err = 'Could not open the app database: ' + (e && e.message || e); }
+    document.addEventListener('visibilitychange', () => { if (document.hidden && NAT.pending) NAT.mirror(); });
+    try { const k = localStorage.getItem('fn-kind'); if (k && KINDS[k]) S.kind = k; } catch(e){}
+    render(); return;
+  }
   try { await IDB.open(); S.rec = await IDB.all('rec'); reindex(); const m = await IDB.get('meta', 'lastBackup'); S.lastBackup = m ? m.v : 0; const rc = await IDB.get('meta', 'recent'); S.recent = rc ? rc.v : []; }
   catch(e){ S.mem = true; }
   try { if (navigator.storage && navigator.storage.persist){ S.persisted = await navigator.storage.persisted(); if (!S.persisted) S.persisted = await navigator.storage.persist(); } } catch(e){}

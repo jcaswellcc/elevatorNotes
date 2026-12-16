@@ -1,10 +1,19 @@
 # Field Notes
 
-**Build 011.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 012.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
 This repository contains only the app itself. Your notes are never stored here. They live in your phone's browser storage, and leave the phone only when you export a backup.
+
+## Android app (build 012 and later)
+
+The same app also builds as a native Android app from `native/` (Capacitor). Notes are kept inside the app (SQLite database, photos and documents as plain files), so clearing Chrome cannot touch them.
+
+- **Getting it:** the Releases page has `FieldNotes_build-NNN.apk`. Download it on the phone and open it. Updates install over the top and keep your notes.
+- **Building it:** GitHub builds it automatically (`.github/workflows/android.yml`) when `index.html` or `native/` changes. A signed release needs four repository secrets: `FN_KEYSTORE_BASE64`, `FN_KEYSTORE_PASSWORD`, `FN_KEY_ALIAS` and `FN_KEY_PASSWORD`. Without them, the workflow only checks that the app compiles.
+- **Automatic backups:** the app keeps `Documents/FieldNotes` up to date. FolderSync can mirror that folder to Google Drive. See the Backup tab in the app for the steps.
+- **Moving notes from the web app:** in the web app, choose Backup > Export full backup. Then, in the Android app, choose Backup > Choose a backup file and select Merge.
 
 ## Files
 
@@ -58,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 012 | **Native Android app** (native/), built by GitHub: records in SQLite, photos and documents as plain files, all inside the app instead of Chrome. Automatic backup folder Documents/FieldNotes (JSON, CSV, database copy, daily history, files by building and car, weekly full .zip) for FolderSync to copy to Google Drive. Android's own Google backup also covers the database. **Web app:** no longer deletes other apps' offline copies on the same address |
 | 011 | When the address stands in for the building name (Copy to building name, a blank or N/A name, or import), only the street part is used, with a trailing direction shortened: 22 Bay Street North, Hamilton becomes 22 Bay Street N. Import matches older buildings by address so they are not duplicated |
 | 010 | Address search as you type on the building form (Photon, OpenStreetMap data; needs signal). Picking a match fills the full address with postal code, fills a blank or N/A building name with the place name, and saves the building's location from the address unless a GPS location was already saved |
 | 009 | **Gallery:** swipe between photos with a "3 of 10" counter and arrow buttons. **Zoom:** pinch or double-tap, drag to look around. **Closing:** ×, phone Back or swipe down. Thumbnails on buildings, cars, controllers and procedures open the gallery, with a Details button for rename, share or remove |

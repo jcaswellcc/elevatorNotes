@@ -1,0 +1,73 @@
+apply plugin: 'com.android.application'
+
+// Field Notes build number, written from index.html by native/copy-web.js
+def fnProps = new Properties()
+def fnFile = file('fn-version.properties')
+if (fnFile.exists()) { fnFile.withInputStream { fnProps.load(it) } }
+def fnBuild = (fnProps.getProperty('fnBuild') ?: '1') as Integer
+// Release signing key, supplied by the GitHub build from repository secrets (never stored in the repository)
+def fnKeystore = System.getenv('FN_KEYSTORE')
+
+android {
+    namespace = "io.github.jcaswellcc.fieldnotes"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "io.github.jcaswellcc.fieldnotes"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode fnBuild
+        versionName String.format("%03d", fnBuild)
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (fnKeystore) {
+                storeFile file(fnKeystore)
+                storePassword System.getenv('FN_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FN_KEY_ALIAS')
+                keyPassword System.getenv('FN_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (fnKeystore) { signingConfig signingConfigs.release }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
