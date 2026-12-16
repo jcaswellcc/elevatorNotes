@@ -47,6 +47,7 @@
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 var(--sans);
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.native .app{padding-top:env(safe-area-inset-top,0px)}
 .app{max-width:720px;margin:0 auto;padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
@@ -197,7 +198,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '012';
+const BUILD = '013';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -1921,6 +1922,7 @@ async function saveEntryEdit(){
 /* ---------- start ---------- */
 (async function start(){
   if (NATIVE){
+    document.documentElement.classList.add('native');
     try { await NAT.open(); S.rec = await NAT.allRec(); reindex(); S.lastBackup = (await NAT.getMeta('lastBackup')) || 0; S.recent = (await NAT.getMeta('recent')) || []; setTimeout(() => NAT.mirror(), 3000); }
     catch(e){ S.mem = true; S.err = 'Could not open the app database: ' + (e && e.message || e); }
     document.addEventListener('visibilitychange', () => { if (document.hidden && NAT.pending) NAT.mirror(); });

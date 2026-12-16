@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 012.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 013.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -67,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 013 | Android app: page content no longer slides under the header on phones that draw behind the status bar (Android 15 and later) |
 | 012 | **Native Android app** (native/), built by GitHub: records in SQLite, photos and documents as plain files, all inside the app instead of Chrome. Automatic backup folder Documents/FieldNotes (JSON, CSV, database copy, daily history, files by building and car, weekly full .zip) for FolderSync to copy to Google Drive. Android's own Google backup also covers the database. **Web app:** no longer deletes other apps' offline copies on the same address |
 | 011 | When the address stands in for the building name (Copy to building name, a blank or N/A name, or import), only the street part is used, with a trailing direction shortened: 22 Bay Street North, Hamilton becomes 22 Bay Street N. Import matches older buildings by address so they are not duplicated |
 | 010 | Address search as you type on the building form (Photon, OpenStreetMap data; needs signal). Picking a match fills the full address with postal code, fills a blank or N/A building name with the place name, and saves the building's location from the address unless a GPS location was already saved |
