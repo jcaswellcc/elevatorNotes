@@ -1,6 +1,7 @@
 # Builds the Field Notes Android app (.apk) from index.html + native/.
 # With the four FN_ signing secrets set, it builds a signed release and attaches it to a GitHub Release.
 # Without them, it only checks that the app compiles (a debug build, kept for 7 days as a workflow artifact).
+# The signing secrets were added to the repository on 2026-12-15; from then on every build is published as a release.
 name: Android app
 
 on:
