@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 018.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 019.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -67,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 019 | Send as PDF: photos three per row across the page, up to about 2.5 in tall, still full resolution for zooming |
 | 018 | Send as PDF: photos are full size (up to 1600 px) and large on the page, two per row, so they stay useful when zoomed in |
 | 017 | **Progress:** a panel with a spinner and a "Converting iPhone photo 3 of 7" counter while photos and files are added. **Speed:** iPhone photos convert faster, decoded straight to the resizer, two at a time, with the converter loaded in the background once iPhone photos have been used |
 | 016 | iPhone photos (HEIC/HEIF) are converted to JPEG when added, so they show and shrink like any photo; ones added before are converted automatically on start-up. heic-to (LGPL-3.0, libheif) bundled unmodified in vendor/ |
