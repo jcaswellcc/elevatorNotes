@@ -181,6 +181,13 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 .mapgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .mapgrid .ex{font-size:13px;margin-top:3px;overflow-wrap:anywhere}
 .fhint{padding:8px 12px}
+.busy{position:fixed;inset:0;z-index:40;background:rgba(12,15,18,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.busy-card{background:var(--surface);color:var(--fg);border-radius:12px;padding:20px 22px;width:min(300px,100%);display:grid;gap:12px;justify-items:center;text-align:center;font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.spin{width:38px;height:38px;border-radius:50%;border:4px solid var(--surface2);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.busy-bar{width:100%;height:6px;border-radius:3px;background:var(--surface2);overflow:hidden}
+.busy-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.busy-sub{font-weight:400;font-size:13px;color:var(--muted);margin-top:-6px}
 .muted{color:var(--muted);font-size:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -188,6 +195,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <div class="app" id="app"></div>
 <nav class="nav" aria-label="Main"><div class="nav-in" id="nav"></div></nav>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="busy" class="busy" hidden><div class="busy-card" role="status" aria-live="polite"><div class="spin" aria-hidden="true"></div><div id="busy-t">Working…</div><div id="busy-s" class="busy-sub"></div><div class="busy-bar"><i id="busy-bar"></i></div></div></div>
 <div id="lb" class="lb" hidden role="dialog" aria-label="Photo viewer">
   <div class="lb-bar"><span id="lb-count" class="lb-count"></span><span class="lb-sp"></span><a id="lb-info" class="lb-btn" hidden>Details</a><button class="lb-btn x" data-act="lb-close" aria-label="Close">×</button></div>
   <div class="lb-stage" id="lb-stage"><div class="lb-track" id="lb-track"></div>
@@ -198,7 +206,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '016';
+const BUILD = '017';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -1243,11 +1251,36 @@ async function loadHeic(){
   await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/heic-to.js'; sc.onload = res; sc.onerror = () => rej(new Error('the iPhone photo converter did not load')); document.head.appendChild(sc); });
   return window.HeicTo;
 }
-async function fromHeic(f){ try { const H = await loadHeic(); return await H({blob:f, type:'image/jpeg', quality:0.9}); } catch(e){ console.warn('HEIC conversion failed', e); return null; } }
+async function heicBitmap(f){ try { const H = await loadHeic(); try { localStorage.setItem('fn-heic', '1'); } catch(e){} const sub = $('#busy-s'); if (sub && /converter/.test(sub.textContent)) sub.textContent = 'iPhone photos take a few seconds each'; return await H({blob:f, type:'bitmap'}); } catch(e){ console.warn('HEIC conversion failed', e); return null; } }
+/* progress panel for slow work (shown only if the work takes more than a moment) */
+const BUSY = {
+  timer:0, on:false,
+  set(text, i, n, sub){
+    $('#busy-t').textContent = text; $('#busy-s').textContent = sub || '';
+    $('#busy-bar').parentElement.hidden = !n; if (n) $('#busy-bar').style.width = Math.round(100 * i / n) + '%';
+    if (!this.on && !this.timer) this.timer = setTimeout(() => { this.timer = 0; this.on = true; $('#busy').hidden = false; }, 250);
+  },
+  done(){ clearTimeout(this.timer); this.timer = 0; this.on = false; $('#busy').hidden = true; }
+};
+// resize photos two at a time (iPhone photos are slow to decode); the add loops wait on these in order
+function prepImages(files, max, q){
+  let next = 0; const done = [];
+  const out = files.map(() => new Promise(r => done.push(r)));
+  const work = async () => { while (next < files.length){ const i = next++, f = files[i]; done[i](isImg(f) && f.size <= 100 * 1048576 ? await resize(f, max, q).catch(() => null) : null); } };
+  work(); work();
+  return out;
+}
+const paint = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+function busyStep(files, i, verb){
+  const f = files[i], n = files.length, of = n > 1 ? ' ' + (i + 1) + ' of ' + n : '';
+  const heic = isHeicFile(f);
+  BUSY.set(heic ? 'Converting iPhone photo' + of : isImg(f) ? verb + ' photo' + of : verb + ' file' + of, i, n,
+    heic ? (window.HeicTo ? 'iPhone photos take a few seconds each' : 'Getting the converter ready (first time only)') : '');
+}
 async function resize(file, max, q){
-  if (isHeicFile(file)){ const j = await fromHeic(file); if (!j) return null; file = j; }
   try {
-    const bm = await createImageBitmap(file);
+    const bm = isHeicFile(file) ? await heicBitmap(file) : await createImageBitmap(file);
+    if (!bm) return null;
     const sc = Math.min(1, max / Math.max(bm.width, bm.height));
     const w = Math.round(bm.width * sc), h = Math.round(bm.height * sc);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
@@ -1255,10 +1288,15 @@ async function resize(file, max, q){
     return await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
   } catch(e){ return null; }
 }
+// once iPhone photos have been used, load the converter quietly a few seconds after start-up
+function prewarmHeic(){ try { if (localStorage.getItem('fn-heic')) setTimeout(() => loadHeic().catch(() => {}), 4000); } catch(e){} }
 async function repairHeic(){
   const list = (await allPhotos()).filter(p => isHeicFile({type:(p.blob && p.blob.type) || p.type, name:p.name}));
-  let n = 0;
+  if (!list.length || BUSY.on || BUSY.timer) return;
+  let n = 0, k = 0;
+  try {
   for (const p of list){
+    BUSY.set('Converting older iPhone photos' + (list.length > 1 ? ' ' + (++k) + ' of ' + list.length : ''), k - 1, list.length, 'One time only'); await paint();
     const src = p.blob || await NAT.blob(p.id); if (!src) continue;
     const owner = S.rec.find(r => (r.ph || []).includes(p.id) || (r.att || []).some(a => a.id === p.id)); if (!owner) continue;
     const isAtt = (owner.att || []).some(a => a.id === p.id) && owner.t !== 'e';
@@ -1276,19 +1314,24 @@ async function repairHeic(){
     }
     await saveRec(owner); n++;
   }
+  } finally { BUSY.done(); }
   if (n){ toast('Converted ' + n + ' iPhone photo' + (n === 1 ? '' : 's') + ' so ' + (n === 1 ? 'it shows' : 'they show')); render(true); }
 }
 async function shrink(file){ return (await resize(file, 1600, 0.72)) || file; }
 async function addFiles(files, docMode){
-  for (const f of files){
+  const prep = prepImages(files, 1600, 0.72);
+  try {
+  for (let fi = 0; fi < files.length; fi++){
+    const f = files[fi]; busyStep(files, fi, 'Adding'); await paint();
     if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
     if (isImg(f)){
-      const sm = await resize(f, 1600, 0.72);
+      const sm = await prep[fi];
       if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
       if (sm || (!docMode && !isHeicFile(f))){ const bl = sm || f; S.pend.push({id:uid(), kind:'img', blob:bl, url:URL.createObjectURL(bl), thumb: sm ? await resize(sm, 320, 0.7) : null}); continue; }
     }
     S.pend.push({id:uid(), kind:'doc', blob:f, name:f.name || 'Document', type:f.type || 'application/octet-stream'});
   }
+  } finally { BUSY.done(); }
   const box = $('#e-pend'); if (box) box.innerHTML = pendHtml();
 }
 async function saveEntry(par){
@@ -1389,13 +1432,15 @@ function attSection(r, hint){
 }
 async function addAtt(rid, files){
   const r = G(rid); if (!r || !files.length) return;
-  toast('Adding ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '…');
   let n = 0, skipped = 0;
-  for (const f of files){
+  const prep = prepImages(files, 2560, 0.82);
+  try {
+  for (let fi = 0; fi < files.length; fi++){
+    const f = files[fi]; busyStep(files, fi, 'Adding'); await paint();
     if (f.size > 100 * 1048576){ skipped++; continue; }
     let blob = f, kind = 'doc', name = f.name || '';
     if (isImg(f)){
-      const sm = await resize(f, 2560, 0.82);
+      const sm = await prep[fi];
       if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
       if (sm){ blob = sm; kind = 'img'; name = name ? name.replace(/\.[a-z0-9]{1,5}$/i, '') + '.jpg' : ''; }
       else if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) kind = 'img';
@@ -1406,6 +1451,7 @@ async function addAtt(rid, files){
     (r.att = r.att || []).push({id, name, type, size:blob.size, at:Date.now(), kind});
     n++;
   }
+  } finally { BUSY.done(); }
   await saveRec(r);
   toast((n ? 'Added ' + n + ' file' + (n === 1 ? '' : 's') : 'Nothing added') + (skipped ? '. ' + skipped + ' over 100 MB skipped' : ''));
   render(true);
@@ -1453,11 +1499,14 @@ function eeFilesHtml(e){
 async function addToEntry(eid, files, docMode){
   const e = G(eid); if (!e || !files.length) return;
   let n = 0;
-  for (const f of files){
+  const prep = prepImages(files, 1600, 0.72);
+  try {
+  for (let fi = 0; fi < files.length; fi++){
+    const f = files[fi]; busyStep(files, fi, 'Adding'); await paint();
     if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
     const id = uid();
     if (isImg(f)){
-      const sm = await resize(f, 1600, 0.72);
+      const sm = await prep[fi];
       if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
       if (sm || (!docMode && !isHeicFile(f))){ const bl = sm || f; await dbPut('photo', {id, blob:bl, thumb: sm ? await resize(sm, 320, 0.7) : null, ref:eid, name:id}); (e.ph = e.ph || []).push(id); n++; continue; }
     }
@@ -1465,6 +1514,7 @@ async function addToEntry(eid, files, docMode){
     await dbPut('photo', {id, blob:f, ref:eid, name, type});
     (e.att = e.att || []).push({id, name, type, size:f.size, at:Date.now(), kind:'doc'}); n++;
   }
+  } finally { BUSY.done(); }
   await saveRec(e);
   const box = $('#ee-files'); if (box){ box.innerHTML = eeFilesHtml(e); hydrate(box); }
   if (n) toast('Added ' + n + ' file' + (n === 1 ? '' : 's') + ' to the entry');
@@ -2083,7 +2133,7 @@ async function saveEntryEdit(){
       try { appP.minimizeApp(); } catch(e){}
     }); } catch(e){}
     try { const k = localStorage.getItem('fn-kind'); if (k && KINDS[k]) S.kind = k; } catch(e){}
-    render(); setTimeout(() => repairHeic().catch(() => {}), 1500); return;
+    render(); setTimeout(() => repairHeic().catch(() => {}), 1500); prewarmHeic(); return;
   }
   try { await IDB.open(); S.rec = await IDB.all('rec'); reindex(); const m = await IDB.get('meta', 'lastBackup'); S.lastBackup = m ? m.v : 0; const rc = await IDB.get('meta', 'recent'); S.recent = rc ? rc.v : []; }
   catch(e){ S.mem = true; }
@@ -2096,7 +2146,7 @@ async function saveEntryEdit(){
       navigator.serviceWorker.register('sw.js').then(reg => { S.sw = true; reg.update().catch(() => {}); if (location.hash === '#data') render(true); }).catch(() => {});
     }
   } catch(e){}
-  render(); setTimeout(() => repairHeic().catch(() => {}), 1500);
+  render(); setTimeout(() => repairHeic().catch(() => {}), 1500); prewarmHeic();
 })();
 })();
 </script>
