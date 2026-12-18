@@ -216,7 +216,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '021';
+const BUILD = '022';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -994,13 +994,30 @@ async function loadJsPDF(){
   return window.jspdf.jsPDF;
 }
 const pdfTxt = v => String(v == null ? '' : v).normalize('NFC').replace(/[›»]/g, '>').replace(/[·•]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, '?');
+// width/height from a JPEG's header, without decoding it
+function jpegSize(u8){
+  if (u8[0] !== 0xFF || u8[1] !== 0xD8) return null;
+  let i = 2;
+  while (i + 9 < u8.length){
+    if (u8[i] !== 0xFF){ i++; continue; }
+    const m = u8[i + 1];
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7) || m === 0xFF){ i += (m === 0xFF ? 1 : 2); continue; }
+    const len = (u8[i + 2] << 8) | u8[i + 3];
+    if ((m >= 0xC0 && m <= 0xC3) || (m >= 0xC5 && m <= 0xC7) || (m >= 0xC9 && m <= 0xCB) || (m >= 0xCD && m <= 0xCF)) return {h:(u8[i + 5] << 8) | u8[i + 6], w:(u8[i + 7] << 8) | u8[i + 8]};
+    i += 2 + len;
+  }
+  return null;
+}
 async function imgData(id){
   try {
-    // the real photo, re-encoded at up to 1600 px so it stays sharp when zoomed in the PDF
+    // photos are stored as JPEGs of at most 1600 px: use them as they are (fast); anything else is resized first
     const u = await photoURL(id); if (!u) return null;
-    const b = (await resize(await (await fetch(u)).blob(), 1600, 0.78)) || await (await fetch(u)).blob();
-    const bm = await createImageBitmap(b); const w = bm.width, h = bm.height;
-    return {data:await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); }), w, h};
+    let u8 = new Uint8Array(await (await fetch(u)).arrayBuffer()), sz = jpegSize(u8);
+    if (!sz || Math.max(sz.w, sz.h) > 1600){
+      const b = await resize(new Blob([u8]), 1600, 0.78); if (!b) return null;
+      u8 = new Uint8Array(await b.arrayBuffer()); sz = jpegSize(u8); if (!sz) return null;
+    }
+    return {data:u8, w:sz.w, h:sz.h};
   } catch(e){ return null; }
 }
 async function buildOpenPdf(kind, withPhotos){
@@ -1011,6 +1028,7 @@ async function buildOpenPdf(kind, withPhotos){
   for (const e of items){ const b = buildingOf(e.par); const k = b ? b.id : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
   const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : String(G(a).name).localeCompare(String(G(b).name), undefined, {numeric:true}));
   const doc = new jsPDF({unit:'mm', format:'letter'}), W = 215.9, H = 279.4, M = 16, CW = W - 2 * M;
+  const totalPh = withPhotos ? items.reduce((a, e) => a + (e.ph || []).length, 0) : 0; let donePh = 0;
   let y = M;
   const ink = (r, g, b) => doc.setTextColor(r, g, b);
   const need = h => { if (y + h > H - 18){ doc.addPage(); y = M; return true; } return false; };
@@ -1032,7 +1050,7 @@ async function buildOpenPdf(kind, withPhotos){
       doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
       const body = doc.splitTextToSize(pdfTxt(e.text || '(no details)'), CW - 9);
       const imgs = [];
-      if (withPhotos) for (const id of (e.ph || [])){ const im = await imgData(id); if (im) imgs.push(im); }
+      if (withPhotos) for (const id of (e.ph || [])){ donePh++; BUSY.set('Making the PDF', donePh - 1, totalPh, 'Adding photo ' + donePh + ' of ' + totalPh); await paint(); const im = await imgData(id); if (im) imgs.push(im); }
       const h = 6 + body.length * 5 + 5 + (imgs.length ? 30 : 0);
       if (need(h)){ doc.setFont('helvetica', 'italic'); doc.setFontSize(9); ink(86, 99, 112); doc.text(pdfTxt((b ? b.name : 'Not linked to a building') + ' (continued)'), M, y + 3.5); y += 7; }
       doc.setDrawColor(86, 99, 112); doc.setLineWidth(0.35); doc.rect(M, y + 0.6, 4.2, 4.2); doc.setLineWidth(0.2);
@@ -1063,17 +1081,20 @@ async function buildOpenPdf(kind, withPhotos){
   return {blob:new Blob([doc.output('arraybuffer')], {type:'application/pdf'}), name, title, count:items.length};
 }
 async function sendOpenPdf(share){
-  toast('Making the PDF…');
-  let r; try { r = await buildOpenPdf(S.pdfKind, S.pdfPh); } catch(e){ toast('Could not make the PDF: ' + (e && e.message || e)); return; }
+  BUSY.set('Making the PDF', 0, 0, ''); await paint();
+  let r; try { r = await buildOpenPdf(S.pdfKind, S.pdfPh); } catch(e){ BUSY.done(); toast('Could not make the PDF: ' + (e && e.message || e)); return; }
+  BUSY.set('Saving the PDF', 0, 0, (r.blob.size / 1048576).toFixed(1) + ' MB'); await paint();
   const subject = r.title + ' - ' + fmtDate(ymd(Date.now())), text = r.title + ': ' + r.count + ' item' + (r.count === 1 ? '' : 's') + ', attached as a PDF.';
   if (NATIVE && !S.mem){
     try {
       const path = NAT.root + '/exports/' + r.name; await NAT.mkdirFor(path); await NAT.writeBlob(path, r.blob, 'DOCUMENTS');
+      BUSY.done();
       if (share){ const res = await NAT.shareFile(path, 'DOCUMENTS', subject, text, 'application/pdf'); if (res === 'shared' || res === 'cancelled') toast('PDF saved to Documents/' + path); }
       else toast('PDF saved to Documents/' + path);
-    } catch(e){ if (!/cancel/i.test(String(e && e.message || e))) toast('Could not send the PDF: ' + (e && e.message || e)); }
+    } catch(e){ BUSY.done(); if (!/cancel/i.test(String(e && e.message || e))) toast('Could not send the PDF: ' + (e && e.message || e)); }
     return;
   }
+  BUSY.done();
   if (share){
     const f = new File([r.blob], r.name, {type:'application/pdf'});
     try { if (navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:subject, text}); return; } }
