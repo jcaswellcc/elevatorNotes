@@ -188,6 +188,16 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 .busy-bar{width:100%;height:6px;border-radius:3px;background:var(--surface2);overflow:hidden}
 .busy-bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
 .busy-sub{font-weight:400;font-size:13px;color:var(--muted);margin-top:-6px}
+.tools{display:flex;gap:8px;align-items:stretch}
+.tools .seg{flex:1;min-width:0}
+.tools .btn{flex:none;padding:0 14px}
+.tools .btn svg{width:20px;height:20px}
+.sheet-bg{position:fixed;inset:0;z-index:25;background:rgba(12,15,18,.45)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:26;max-width:720px;margin:0 auto;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2);display:grid;gap:12px;
+  padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:sheetup .18s ease-out}
+@keyframes sheetup{from{transform:translateY(40px);opacity:.6}}
+.sheet-h{display:flex;align-items:center;gap:8px}
+.sheet-h h3{margin:0;font:700 18px var(--sans);flex:1}
 .muted{color:var(--muted);font-size:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -206,7 +216,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '019';
+const BUILD = '020';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -933,27 +943,29 @@ function vOpen(){
   const due = inspDue();
   return page('Open items', `
     ${due.length ? `<h2 class="sec">Inspections due within 30 days · ${due.length}</h2><div class="list">${more('insp', due, u => `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="t">${esc(label(G(u.bid)) || 'No building')}</div><div class="s">Due ${esc(fmtDate(u.nextInsp))}</div></div>${inspTag(u)}${chev}</a>`)}</div><h2 class="sec">Callbacks and parts</h2>` : ''}
-    ${pdfPanel()}
-    <div class="seg two"><button data-act="show-done" data-v="0" aria-pressed="${!S.showDone}">Still open</button><button data-act="show-done" data-v="1" aria-pressed="${S.showDone}">Include done</button></div>
+    <div class="tools"><div class="seg two"><button data-act="show-done" data-v="0" aria-pressed="${!S.showDone}">Still open</button><button data-act="show-done" data-v="1" aria-pressed="${S.showDone}">Include done</button></div>${pdfButton()}</div>
+    ${pdfSheet()}
     ${all.length ? [...groups].map(([k, es]) => `<h2 class="sec">${esc(gname(k))} · ${es.length}</h2>${es.map(e => entryCard(e, true)).join('')}`).join('') + moreBtn('open', all.length, 50) : empty('Nothing open. Callbacks and parts you log will collect here until you mark them done.')}`,
     {tab:'open'});
 }
-function pdfPanel(){
-  const open = S.rec.filter(e => e.t === 'e' && (e.k === 'call' || e.k === 'part') && !e.done);
-  if (!open.length) return '';
+const ICON_SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M21 3l-9 9"/><path d="M19 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h5"/></svg>';
+const openForPdf = () => S.rec.filter(e => e.t === 'e' && (e.k === 'call' || e.k === 'part') && !e.done);
+function pdfButton(){ return openForPdf().length ? `<button class="btn" data-act="pdf-open" aria-label="Send open items as a PDF">${ICON_SHARE}PDF</button>` : ''; }
+function pdfSheet(){
+  if (!S.pdfOpen) return '';
+  const open = openForPdf(); if (!open.length) return '';
   const np = open.filter(e => e.k === 'part').length, nc = open.length - np;
   if (!S.pdfKind) S.pdfKind = np ? 'part' : 'call';
-  if (!S.pdfOpen) return `<button class="btn block" data-act="pdf-open">Send as PDF${np ? ' (' + np + ' part' + (np === 1 ? '' : 's') + ' to order)' : ''}</button>`;
   const n = S.pdfKind === 'part' ? np : S.pdfKind === 'call' ? nc : open.length;
-  return `<div class="card form" id="pdf-box">
-    <div><label>What to send</label><div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="What to send">
+  return `<div class="sheet-bg" data-act="pdf-close"></div>
+  <div class="sheet" role="dialog" aria-label="Send as PDF" id="pdf-box">
+    <div class="sheet-h"><h3>Send as PDF</h3><button class="iconbtn" data-act="pdf-close" aria-label="Close" style="width:44px;height:44px;font:700 22px var(--sans)">×</button></div>
+    <div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="What to send">
       <button data-act="pdf-kind" data-k="part" aria-pressed="${S.pdfKind === 'part'}">Parts · ${np}</button>
       <button data-act="pdf-kind" data-k="call" aria-pressed="${S.pdfKind === 'call'}">Callbacks · ${nc}</button>
-      <button data-act="pdf-kind" data-k="both" aria-pressed="${S.pdfKind === 'both'}">Both · ${open.length}</button></div></div>
-    <div class="checks"><label><input type="checkbox" id="pdf-ph" ${S.pdfPh ? 'checked' : ''}><span>Include photos</span></label></div>
-    <button class="btn primary block" data-act="pdf-share" ${n ? '' : 'disabled'}>Email or share PDF</button>
-    <div class="btnrow"><button class="btn" data-act="pdf-save" ${n ? '' : 'disabled'}>Save PDF</button><button class="btn" data-act="pdf-close">Close</button></div>
-    <p class="muted" style="margin:0">Open items only, grouped by building, with a tick box beside each for whoever orders. Photos are full size so they can be zoomed in; with many photos the PDF gets larger (about 0.3 MB each).</p>
+      <button data-act="pdf-kind" data-k="both" aria-pressed="${S.pdfKind === 'both'}">Both · ${open.length}</button></div>
+    <div class="checks"><label><input type="checkbox" id="pdf-ph" ${S.pdfPh ? 'checked' : ''}><span>Include photos (about 0.3 MB each)</span></label></div>
+    <div class="btnrow"><button class="btn primary" data-act="pdf-share" ${n ? '' : 'disabled'}>Email or share</button><button class="btn" data-act="pdf-save" ${n ? '' : 'disabled'}>Save PDF</button></div>
   </div>`;
 }
 /* PDF of open parts and callbacks (jsPDF, loaded only when needed; bundled for offline use) */
@@ -1915,8 +1927,8 @@ document.addEventListener('click', async ev => {
   if (a === 'pdf-open'){ S.pdfOpen = true; render(true); return; }
   if (a === 'pdf-close'){ S.pdfOpen = false; render(true); return; }
   if (a === 'pdf-kind'){ S.pdfKind = el.dataset.k; render(true); return; }
-  if (a === 'pdf-share') return sendOpenPdf(true);
-  if (a === 'pdf-save') return sendOpenPdf(false);
+  if (a === 'pdf-share'){ S.pdfOpen = false; render(true); return sendOpenPdf(true); }
+  if (a === 'pdf-save'){ S.pdfOpen = false; render(true); return sendOpenPdf(false); }
   if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = streetName(ad); toast('Copied to building name'); return; }
   if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
   if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
@@ -2096,7 +2108,7 @@ document.addEventListener('focusin', ev => {
   getPos().then(p => { if (p && document.activeElement === q) pickRender(box); });
 });
 document.addEventListener('click', ev => { if (!ev.target.closest('.pick')) document.querySelectorAll('.pick-list').forEach(l => l.hidden = true); }, true);
-window.addEventListener('hashchange', () => render());
+window.addEventListener('hashchange', () => { S.pdfOpen = false; render(); });
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEv = e; });
 
 async function linkEntry(eid, target){
@@ -2136,6 +2148,7 @@ async function saveEntryEdit(){
     const appP = plug('App');
     try { if (appP && appP.addListener) appP.addListener('backButton', ev => {
       if (!$('#lb').hidden){ GAL.close(); return; }
+      if (S.pdfOpen){ S.pdfOpen = false; render(true); return; }
       const open = [...document.querySelectorAll('.pick-list')].find(l => !l.hidden); if (open){ open.hidden = true; return; }
       if (ev && ev.canGoBack){ history.back(); return; }
       if (location.hash && location.hash !== '#cap'){ location.replace('#cap'); return; }

@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 019.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 020.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -67,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 020 | Open tab: Send as PDF is a small PDF button beside Still open / Include done; its options open in a sheet from the bottom that closes after sending or saving, on a tap outside, or with Back |
 | 019 | Send as PDF: photos three per row across the page, up to about 2.5 in tall, still full resolution for zooming |
 | 018 | Send as PDF: photos are full size (up to 1600 px) and large on the page, two per row, so they stay useful when zoomed in |
 | 017 | **Progress:** a panel with a spinner and a "Converting iPhone photo 3 of 7" counter while photos and files are added. **Speed:** iPhone photos convert faster, decoded straight to the resizer, two at a time, with the converter loaded in the background once iPhone photos have been used |
