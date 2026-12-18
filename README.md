@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 014.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 015.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -67,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 015 | Open tab: Send as PDF. Parts, callbacks or both, grouped by building, with tick boxes and optional photos. Shared to Gmail or any app, or saved. jsPDF (MIT) bundled in vendor/ for offline use |
 | 014 | Android Back button goes back inside the app (closes the photo viewer or an open list first; on Capture it puts the app in the background). Back after saving or deleting no longer lands on the form or the deleted record |
 | 013 | Android app: page content no longer slides under the header on phones that draw behind the status bar (Android 15 and later) |
 | 012 | **Native Android app** (native/), built by GitHub: records in SQLite, photos and documents as plain files, all inside the app instead of Chrome. Automatic backup folder Documents/FieldNotes (JSON, CSV, database copy, daily history, files by building and car, weekly full .zip) for FolderSync to copy to Google Drive. Android's own Google backup also covers the database. **Web app:** no longer deletes other apps' offline copies on the same address |

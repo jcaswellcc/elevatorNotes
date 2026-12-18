@@ -198,7 +198,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '014';
+const BUILD = '015';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -216,7 +216,7 @@ const hm  = t => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d
 const fmt = t => new Date(t).toLocaleString(undefined, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
 const nat = k => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''), undefined, {numeric:true, sensitivity:'base'});
 
-const S = { gone:new Set(), siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
+const S = { pdfKind:'', pdfPh:true, pdfOpen:false, gone:new Set(), siteSort:'az', siteQ:'', more:{}, sheet:null, recent:[], formKey:null, undo:null, hadCtl:false, updateReady:false, draft:'', rec:[], pend:[], kind:'note', attach:'', lib:'c', showDone:false, steps:{}, q:'', mem:false, lastBackup:0, imp:null, persisted:null, sw:false, installEv:null, err:'' };
 const MEMPH = new Map();
 const PURL = new Map();
 /* ---------- native Android app: SQLite for records, plain files for photos and documents ---------- */
@@ -925,9 +925,114 @@ function vOpen(){
   const due = inspDue();
   return page('Open items', `
     ${due.length ? `<h2 class="sec">Inspections due within 30 days · ${due.length}</h2><div class="list">${more('insp', due, u => `<a class="row" href="#u-${u.id}"><span class="disp">${esc(u.name)}</span><div class="main"><div class="t">${esc(label(G(u.bid)) || 'No building')}</div><div class="s">Due ${esc(fmtDate(u.nextInsp))}</div></div>${inspTag(u)}${chev}</a>`)}</div><h2 class="sec">Callbacks and parts</h2>` : ''}
+    ${pdfPanel()}
     <div class="seg two"><button data-act="show-done" data-v="0" aria-pressed="${!S.showDone}">Still open</button><button data-act="show-done" data-v="1" aria-pressed="${S.showDone}">Include done</button></div>
     ${all.length ? [...groups].map(([k, es]) => `<h2 class="sec">${esc(gname(k))} · ${es.length}</h2>${es.map(e => entryCard(e, true)).join('')}`).join('') + moreBtn('open', all.length, 50) : empty('Nothing open. Callbacks and parts you log will collect here until you mark them done.')}`,
     {tab:'open'});
+}
+function pdfPanel(){
+  const open = S.rec.filter(e => e.t === 'e' && (e.k === 'call' || e.k === 'part') && !e.done);
+  if (!open.length) return '';
+  const np = open.filter(e => e.k === 'part').length, nc = open.length - np;
+  if (!S.pdfKind) S.pdfKind = np ? 'part' : 'call';
+  if (!S.pdfOpen) return `<button class="btn block" data-act="pdf-open">Send as PDF${np ? ' (' + np + ' part' + (np === 1 ? '' : 's') + ' to order)' : ''}</button>`;
+  const n = S.pdfKind === 'part' ? np : S.pdfKind === 'call' ? nc : open.length;
+  return `<div class="card form" id="pdf-box">
+    <div><label>What to send</label><div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="What to send">
+      <button data-act="pdf-kind" data-k="part" aria-pressed="${S.pdfKind === 'part'}">Parts · ${np}</button>
+      <button data-act="pdf-kind" data-k="call" aria-pressed="${S.pdfKind === 'call'}">Callbacks · ${nc}</button>
+      <button data-act="pdf-kind" data-k="both" aria-pressed="${S.pdfKind === 'both'}">Both · ${open.length}</button></div></div>
+    <div class="checks"><label><input type="checkbox" id="pdf-ph" ${S.pdfPh ? 'checked' : ''}><span>Include photos</span></label></div>
+    <button class="btn primary block" data-act="pdf-share" ${n ? '' : 'disabled'}>Email or share PDF</button>
+    <div class="btnrow"><button class="btn" data-act="pdf-save" ${n ? '' : 'disabled'}>Save PDF</button><button class="btn" data-act="pdf-close">Close</button></div>
+    <p class="muted" style="margin:0">Open items only, grouped by building, with a tick box beside each for whoever orders.</p>
+  </div>`;
+}
+/* PDF of open parts and callbacks (jsPDF, loaded only when needed; bundled for offline use) */
+async function loadJsPDF(){
+  if (window.jspdf && window.jspdf.jsPDF) return window.jspdf.jsPDF;
+  await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.umd.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('the PDF tool did not load')); document.head.appendChild(sc); });
+  return window.jspdf.jsPDF;
+}
+const pdfTxt = v => String(v == null ? '' : v).normalize('NFC').replace(/[›»]/g, '>').replace(/[·•]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, '?');
+async function imgData(id){
+  try {
+    const u = await thumbURL(id); if (!u) return null;
+    const b = await (await fetch(u)).blob();
+    const bm = await createImageBitmap(b); const w = bm.width, h = bm.height;
+    return {data:await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); }), w, h};
+  } catch(e){ return null; }
+}
+async function buildOpenPdf(kind, withPhotos){
+  const jsPDF = await loadJsPDF();
+  const items = S.rec.filter(e => e.t === 'e' && !e.done && (kind === 'both' ? (e.k === 'call' || e.k === 'part') : e.k === kind));
+  const title = kind === 'part' ? 'Parts to order' : kind === 'call' ? 'Callbacks' : 'Open parts and callbacks';
+  const groups = new Map();
+  for (const e of items){ const b = buildingOf(e.par); const k = b ? b.id : ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+  const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : String(G(a).name).localeCompare(String(G(b).name), undefined, {numeric:true}));
+  const doc = new jsPDF({unit:'mm', format:'letter'}), W = 215.9, H = 279.4, M = 16, CW = W - 2 * M;
+  let y = M;
+  const ink = (r, g, b) => doc.setTextColor(r, g, b);
+  const need = h => { if (y + h > H - 18){ doc.addPage(); y = M; return true; } return false; };
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(18); ink(24, 32, 39); doc.text(pdfTxt(title), M, y + 6); y += 10;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); ink(86, 99, 112);
+  doc.text(pdfTxt(items.length + ' item' + (items.length === 1 ? '' : 's') + ' - prepared ' + new Date().toLocaleString(undefined, {year:'numeric', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})), M, y + 4); y += 8;
+  doc.setDrawColor(196, 205, 213); doc.line(M, y, W - M, y); y += 6;
+  for (const k of keys){
+    const b = G(k), es = groups.get(k).sort((a, c) => (label(G(a.par)) || '').localeCompare(label(G(c.par)) || '', undefined, {numeric:true}) || a.at - c.at);
+    const head = () => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(13); ink(24, 32, 39); doc.text(pdfTxt(b ? b.name : 'Not linked to a building'), M, y + 5); y += 7;
+      if (b && b.addr && b.addr !== b.name){ doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); ink(86, 99, 112); doc.text(pdfTxt(b.addr), M, y + 3.5); y += 5.5; }
+      y += 1;
+    };
+    need(30); head();
+    for (const e of es){
+      const par = G(e.par), car = par && par.t === 'u' ? par.name : par && par.t !== 'b' ? label(par) : '';
+      const line1 = [KINDS[e.k].l, car, fmtDate(ymd(e.at))].filter(Boolean).join('  -  ') + (e.code ? '  -  code ' + e.code : '');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(11);
+      const body = doc.splitTextToSize(pdfTxt(e.text || '(no details)'), CW - 9);
+      const imgs = withPhotos ? (await Promise.all((e.ph || []).slice(0, 4).map(imgData))).filter(Boolean) : [];
+      const ih = imgs.length ? 30 : 0, h = 6 + body.length * 5 + (ih ? ih + 3 : 0) + 5;
+      if (need(h)){ doc.setFont('helvetica', 'italic'); doc.setFontSize(9); ink(86, 99, 112); doc.text(pdfTxt((b ? b.name : 'Not linked to a building') + ' (continued)'), M, y + 3.5); y += 7; }
+      doc.setDrawColor(86, 99, 112); doc.setLineWidth(0.35); doc.rect(M, y + 0.6, 4.2, 4.2); doc.setLineWidth(0.2);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(10); ink(86, 99, 112); doc.text(pdfTxt(line1), M + 9, y + 4); y += 6;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(11); ink(24, 32, 39); doc.text(body, M + 9, y + 4); y += body.length * 5;
+      if (imgs.length){
+        y += 2; let x = M + 9;
+        for (const im of imgs){ const w = Math.min(44, 30 * im.w / im.h), hh = w * im.h / im.w; doc.addImage(im.data, 'JPEG', x, y, w, hh); x += w + 3; }
+        y += ih + 1;
+      }
+      y += 4; doc.setDrawColor(226, 231, 235); doc.line(M + 9, y - 2, W - M, y - 2);
+    }
+    y += 3;
+  }
+  const n = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++){
+    doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); ink(120, 132, 143);
+    doc.text(pdfTxt('Field Notes - build ' + BUILD + ' - ' + title), M, H - 9); doc.text('Page ' + i + ' of ' + n, W - M, H - 9, {align:'right'});
+  }
+  const name = 'field-notes-' + (kind === 'part' ? 'parts-to-order' : kind === 'call' ? 'callbacks' : 'open-items') + '_build-' + BUILD + '_' + stamp() + '.pdf';
+  return {blob:new Blob([doc.output('arraybuffer')], {type:'application/pdf'}), name, title, count:items.length};
+}
+async function sendOpenPdf(share){
+  toast('Making the PDF…');
+  let r; try { r = await buildOpenPdf(S.pdfKind, S.pdfPh); } catch(e){ toast('Could not make the PDF: ' + (e && e.message || e)); return; }
+  const subject = r.title + ' - ' + fmtDate(ymd(Date.now())), text = r.title + ': ' + r.count + ' item' + (r.count === 1 ? '' : 's') + ', attached as a PDF.';
+  if (NATIVE && !S.mem){
+    try {
+      const path = NAT.root + '/exports/' + r.name; await NAT.mkdirFor(path); await NAT.writeBlob(path, r.blob, 'DOCUMENTS');
+      if (share) await plug('Share').share({title:subject, text, files:[await NAT.uri(path, 'DOCUMENTS')]});
+      toast('PDF saved to Documents/' + path);
+    } catch(e){ if (!/cancel/i.test(String(e && e.message || e))) toast('Could not send the PDF: ' + (e && e.message || e)); }
+    return;
+  }
+  if (share){
+    const f = new File([r.blob], r.name, {type:'application/pdf'});
+    try { if (navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], title:subject, text}); return; } }
+    catch(e){ if (e && e.name === 'AbortError') return; }
+    toast('Sharing is not available here, so the PDF was saved. Attach it to an email.');
+  }
+  await saveFile(r.name, r.blob);
 }
 function vSearch(){
   return page('Search', `<input type="search" id="q" placeholder="Fault code, building, part, anything" aria-label="Search everything" value="${esc(S.q)}" autocomplete="off"><div id="qres" class="list">${searchHtml()}</div>`, {back:'', tab:'', search:false});
@@ -1712,6 +1817,11 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (a === 'reload'){ location.reload(); return; }
+  if (a === 'pdf-open'){ S.pdfOpen = true; render(true); return; }
+  if (a === 'pdf-close'){ S.pdfOpen = false; render(true); return; }
+  if (a === 'pdf-kind'){ S.pdfKind = el.dataset.k; render(true); return; }
+  if (a === 'pdf-share') return sendOpenPdf(true);
+  if (a === 'pdf-save') return sendOpenPdf(false);
   if (a === 'addr-to-name'){ const ad = $('#f-addr').value.trim(); if (!ad){ toast('Type the address first'); $('#f-addr').focus(); return; } $('#f-name').value = streetName(ad); toast('Copied to building name'); return; }
   if (a === 'sheet-cancel'){ S.sheet = null; $('#sheet-box').innerHTML = ''; return; }
   if (a === 'sheet-template') return saveFile('field-notes-import-template_build-' + BUILD + '.csv', new Blob([SHEET_TEMPLATE], {type:'text/csv'}));
@@ -1767,6 +1877,7 @@ document.addEventListener('change', ev => {
   if (t.id === 'e-cam' || t.id === 'e-gal'){ addFiles([...t.files]); t.value = ''; }
   if (t.id === 'e-doc'){ addFiles([...t.files], true); t.value = ''; }
   if (t.dataset && t.dataset.eadd){ addToEntry(t.dataset.eadd, [...t.files], !!t.dataset.doc); t.value = ''; }
+  if (t.id === 'pdf-ph') S.pdfPh = t.checked;
   if (t.id === 'imp-file' && t.files[0]) readImport(t.files[0]);
   if (t.id === 'sheet-file' && t.files[0]){ readSheet(t.files[0]); t.value = ''; }
   if (t.dataset && t.dataset.map && S.sheet){ S.sheet.map[t.dataset.map] = +t.value; $('#sheet-box').innerHTML = sheetBoxHtml(); }
