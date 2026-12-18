@@ -216,7 +216,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '020';
+const BUILD = '021';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -344,7 +344,26 @@ const NAT = {
   },
   async share(id){
     const f = this.files.get(id); if (!f) return;
-    try { await plug('Share').share({title:f.name, files:[await this.uri(this.bPath(f))]}); } catch(e){ if (!/cancel/i.test(String(e && e.message || e))) toast('Could not share this file'); }
+    await this.shareFile(this.bPath(f), 'DATA', f.name, '', f.type, attFileName({name:f.name, type:f.type}));
+  },
+  // Share a file through Android's share menu. It is copied to the app's cache first (the location Android's
+  // file sharing is built for); if the menu cannot open, the file is opened in a viewer app instead.
+  async shareFile(path, directory, title, text, type, asName){
+    const name = this.safe(asName || path.split('/').pop()).replace(/ /g, '_'), tmp = 'share/' + name;
+    let uri;
+    try {
+      try { await this.fs.mkdir({path:'share', directory:'CACHE', recursive:true}); } catch(e){}
+      try { await this.fs.deleteFile({path:tmp, directory:'CACHE'}); } catch(e){}
+      await this.fs.copy({from:path, directory, to:tmp, toDirectory:'CACHE'});
+      uri = await this.uri(tmp, 'CACHE');
+    } catch(e){ toast('Could not prepare the file to share: ' + (e && e.message || e)); return 'failed'; }
+    try { await plug('Share').share({title, text:text || undefined, dialogTitle:title, files:[uri]}); return 'shared'; }
+    catch(e){
+      const m = String(e && e.message || e);
+      if (/cancel/i.test(m)) return 'cancelled';
+      try { await plug('FileOpener').open({filePath:uri, contentType:type || 'application/octet-stream', openWithDefault:false}); toast('The share menu did not open (' + m + '), so the file was opened instead. Use that app\'s Share button to email it.'); return 'opened'; }
+      catch(e2){ toast('Could not share: ' + m); return 'failed'; }
+    }
   },
   /* the readable FieldNotes folder in Documents, kept up to date for FolderSync */
   dirty(){ this.pending = true; clearTimeout(this.timer); this.timer = setTimeout(() => this.mirror(), 8000); },
@@ -1050,8 +1069,8 @@ async function sendOpenPdf(share){
   if (NATIVE && !S.mem){
     try {
       const path = NAT.root + '/exports/' + r.name; await NAT.mkdirFor(path); await NAT.writeBlob(path, r.blob, 'DOCUMENTS');
-      if (share) await plug('Share').share({title:subject, text, files:[await NAT.uri(path, 'DOCUMENTS')]});
-      toast('PDF saved to Documents/' + path);
+      if (share){ const res = await NAT.shareFile(path, 'DOCUMENTS', subject, text, 'application/pdf'); if (res === 'shared' || res === 'cancelled') toast('PDF saved to Documents/' + path); }
+      else toast('PDF saved to Documents/' + path);
     } catch(e){ if (!/cancel/i.test(String(e && e.message || e))) toast('Could not send the PDF: ' + (e && e.message || e)); }
     return;
   }
@@ -1410,7 +1429,7 @@ async function saveFile(name, blob, o = {}){
       let out = blob && blob.nativePath ? blob : null;
       if (!out){ const path = NAT.root + '/exports/' + name; await NAT.mkdirFor(path); await NAT.writeBlob(path, blob, 'DOCUMENTS'); out = {nativePath:path, uri:await NAT.uri(path, 'DOCUMENTS')}; }
       toast('Saved to Documents/' + out.nativePath);
-      if (!o.noShare) try { await plug('Share').share({title:name, files:[out.uri]}); } catch(e){}
+      if (!o.noShare) await NAT.shareFile(out.nativePath, 'DOCUMENTS', name, '', blob && blob.type || 'application/zip');
       return true;
     } catch(e){ toast('Could not save: ' + (e && e.message || e)); return false; }
   }
