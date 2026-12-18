@@ -1,6 +1,6 @@
 # Field Notes
 
-**Build 015.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
+**Build 016.** An offline notes app for elevator service work. It runs in Chrome on Android and installs to the home screen.
 
 It covers buildings, cars, controllers and procedures, with photos and documents, fault code lookup, inspection due dates, callbacks and parts, a spreadsheet import, and zip backups.
 
@@ -67,6 +67,7 @@ Commit the new files over the old ones. The next time the installed app opens wi
 
 | Build | Changes |
 |---|---|
+| 016 | iPhone photos (HEIC/HEIF) are converted to JPEG when added, so they show and shrink like any photo; ones added before are converted automatically on start-up. heic-to (LGPL-3.0, libheif) bundled unmodified in vendor/ |
 | 015 | Open tab: Send as PDF. Parts, callbacks or both, grouped by building, with tick boxes and optional photos. Shared to Gmail or any app, or saved. jsPDF (MIT) bundled in vendor/ for offline use |
 | 014 | Android Back button goes back inside the app (closes the photo viewer or an open list first; on Capture it puts the app in the background). Back after saving or deleting no longer lands on the form or the deleted record |
 | 013 | Android app: page content no longer slides under the header on phones that draw behind the status bar (Android 15 and later) |

@@ -198,7 +198,7 @@ details.when>summary{min-height:44px;display:flex;align-items:center;color:var(-
 <script>
 (() => {
 'use strict';
-const BUILD = '015';
+const BUILD = '016';
 const KINDS = {
   note:{l:'Note',   ph:'Anything worth remembering'},
   fault:{l:'Fault', ph:'What happened, what you found, what fixed it'},
@@ -1235,7 +1235,17 @@ function render(keep){
 }
 
 /* ---------- entries ---------- */
+/* iPhone photos (HEIC/HEIF): Chrome cannot show them, so they are converted to JPEG with heic-to (libheif, bundled in vendor/) */
+const isHeicFile = f => !!f && (/image\/hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || ''));
+const isImg = f => /^image\//.test(f.type || '') || isHeicFile(f);
+async function loadHeic(){
+  if (window.HeicTo) return window.HeicTo;
+  await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/heic-to.js'; sc.onload = res; sc.onerror = () => rej(new Error('the iPhone photo converter did not load')); document.head.appendChild(sc); });
+  return window.HeicTo;
+}
+async function fromHeic(f){ try { const H = await loadHeic(); return await H({blob:f, type:'image/jpeg', quality:0.9}); } catch(e){ console.warn('HEIC conversion failed', e); return null; } }
 async function resize(file, max, q){
+  if (isHeicFile(file)){ const j = await fromHeic(file); if (!j) return null; file = j; }
   try {
     const bm = await createImageBitmap(file);
     const sc = Math.min(1, max / Math.max(bm.width, bm.height));
@@ -1245,13 +1255,37 @@ async function resize(file, max, q){
     return await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
   } catch(e){ return null; }
 }
+async function repairHeic(){
+  const list = (await allPhotos()).filter(p => isHeicFile({type:(p.blob && p.blob.type) || p.type, name:p.name}));
+  let n = 0;
+  for (const p of list){
+    const src = p.blob || await NAT.blob(p.id); if (!src) continue;
+    const owner = S.rec.find(r => (r.ph || []).includes(p.id) || (r.att || []).some(a => a.id === p.id)); if (!owner) continue;
+    const isAtt = (owner.att || []).some(a => a.id === p.id) && owner.t !== 'e';
+    const jpg = await resize(new File([src], 'x.heic', {type:'image/heic'}), isAtt ? 2560 : 1600, isAtt ? 0.82 : 0.72); if (!jpg) continue;
+    const thumb = await resize(jpg, 320, 0.7);
+    const newName = String(p.name && p.name !== p.id ? p.name : 'Photo').replace(/\.hei[cf]$/i, '') + '.jpg';
+    await dbDel('photo', p.id);
+    await dbPut('photo', {id:p.id, blob:jpg, thumb, ref:p.ref, name:owner.t === 'e' ? p.id : newName, type:'image/jpeg'});
+    PURL.delete(p.id); TURL.delete(p.id);
+    if (owner.t === 'e'){
+      const a = (owner.att || []).find(x => x.id === p.id);
+      if (a){ owner.att = owner.att.filter(x => x.id !== p.id); owner.ph = owner.ph || []; if (!owner.ph.includes(p.id)) owner.ph.push(p.id); }
+    } else {
+      const a = owner.att.find(x => x.id === p.id); Object.assign(a, {name:newName, type:'image/jpeg', size:jpg.size, kind:'img'});
+    }
+    await saveRec(owner); n++;
+  }
+  if (n){ toast('Converted ' + n + ' iPhone photo' + (n === 1 ? '' : 's') + ' so ' + (n === 1 ? 'it shows' : 'they show')); render(true); }
+}
 async function shrink(file){ return (await resize(file, 1600, 0.72)) || file; }
 async function addFiles(files, docMode){
   for (const f of files){
     if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
-    if (/^image\//.test(f.type)){
+    if (isImg(f)){
       const sm = await resize(f, 1600, 0.72);
-      if (sm || !docMode){ const bl = sm || f; S.pend.push({id:uid(), kind:'img', blob:bl, url:URL.createObjectURL(bl), thumb: sm ? await resize(sm, 320, 0.7) : null}); continue; }
+      if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
+      if (sm || (!docMode && !isHeicFile(f))){ const bl = sm || f; S.pend.push({id:uid(), kind:'img', blob:bl, url:URL.createObjectURL(bl), thumb: sm ? await resize(sm, 320, 0.7) : null}); continue; }
     }
     S.pend.push({id:uid(), kind:'doc', blob:f, name:f.name || 'Document', type:f.type || 'application/octet-stream'});
   }
@@ -1360,8 +1394,9 @@ async function addAtt(rid, files){
   for (const f of files){
     if (f.size > 100 * 1048576){ skipped++; continue; }
     let blob = f, kind = 'doc', name = f.name || '';
-    if (/^image\//.test(f.type)){
+    if (isImg(f)){
       const sm = await resize(f, 2560, 0.82);
+      if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
       if (sm){ blob = sm; kind = 'img'; name = name ? name.replace(/\.[a-z0-9]{1,5}$/i, '') + '.jpg' : ''; }
       else if (/^image\/(jpeg|png|webp|gif)$/.test(f.type)) kind = 'img';
     }
@@ -1421,9 +1456,10 @@ async function addToEntry(eid, files, docMode){
   for (const f of files){
     if (f.size > 100 * 1048576){ toast((f.name || 'A file') + ' is over 100 MB and was skipped'); continue; }
     const id = uid();
-    if (/^image\//.test(f.type)){
+    if (isImg(f)){
       const sm = await resize(f, 1600, 0.72);
-      if (sm || !docMode){ const bl = sm || f; await dbPut('photo', {id, blob:bl, thumb: sm ? await resize(sm, 320, 0.7) : null, ref:eid, name:id}); (e.ph = e.ph || []).push(id); n++; continue; }
+      if (!sm && isHeicFile(f)) toast('Could not convert ' + (f.name || 'an iPhone photo') + ', so it was kept as a file');
+      if (sm || (!docMode && !isHeicFile(f))){ const bl = sm || f; await dbPut('photo', {id, blob:bl, thumb: sm ? await resize(sm, 320, 0.7) : null, ref:eid, name:id}); (e.ph = e.ph || []).push(id); n++; continue; }
     }
     const type = f.type || 'application/octet-stream', name = f.name || 'Document';
     await dbPut('photo', {id, blob:f, ref:eid, name, type});
@@ -2047,7 +2083,7 @@ async function saveEntryEdit(){
       try { appP.minimizeApp(); } catch(e){}
     }); } catch(e){}
     try { const k = localStorage.getItem('fn-kind'); if (k && KINDS[k]) S.kind = k; } catch(e){}
-    render(); return;
+    render(); setTimeout(() => repairHeic().catch(() => {}), 1500); return;
   }
   try { await IDB.open(); S.rec = await IDB.all('rec'); reindex(); const m = await IDB.get('meta', 'lastBackup'); S.lastBackup = m ? m.v : 0; const rc = await IDB.get('meta', 'recent'); S.recent = rc ? rc.v : []; }
   catch(e){ S.mem = true; }
@@ -2060,7 +2096,7 @@ async function saveEntryEdit(){
       navigator.serviceWorker.register('sw.js').then(reg => { S.sw = true; reg.update().catch(() => {}); if (location.hash === '#data') render(true); }).catch(() => {});
     }
   } catch(e){}
-  render();
+  render(); setTimeout(() => repairHeic().catch(() => {}), 1500);
 })();
 })();
 </script>
